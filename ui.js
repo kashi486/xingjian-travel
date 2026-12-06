@@ -168,6 +168,13 @@
     retry.textContent = `重试缺少的 ${tasks.length} 项报价`;
     retry.addEventListener('click', () => { showTab('ext'); byId('extQuery').click(); });
     missingBox.append(head, retry);
+    if(tasks.every(t=>t.type==='hotel' && snapshot.hotelCheckoutCandidates?.some(q=>
+        q.city===t.city && q.checkIn===t.checkIn && q.checkOut===t.checkOut && q.referenceTax))){
+      const preview=document.createElement('button');
+      preview.type='button';preview.textContent='按结算参考价生成（税费及优惠待核对）';
+      preview.onclick=()=>{byId('priceSource').value='checkout';byId('run').click();};
+      missingBox.append(preview);
+    }
     for (const t of tasks) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = '补录 · ' + taskName(t);

@@ -175,7 +175,7 @@ function inspectPricing() {
 function reportPrices(context,state,source='',pricing=null,message='') {
   const panel=document.getElementById('quoteAudit'),summary=document.getElementById('gaSourceStatus');
   if (!panel || !summary) return;
-  const sourceNames={estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
+  const sourceNames={checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
   const sent=state==='submitted', used=sent && source==='estimate';
   if (sent) {
     const badge=$('modeBadge'),description=$('source');
@@ -208,13 +208,17 @@ function preparePricingRun(context) {
   const choice=$('priceSource').value;
   const {base,automatic,batches,report}=context;
   if (choice==='auto' && autoQuoteGate && !batches.length) assertAutoQuotes();
-  const source=resolvePriceSource(choice,{screens:!!batches.length,imported:!!base && base.mode!=='demo',automatic:!!automatic});
+  const selected=choice==='checkout' && automatic?.automaticReady?'automatic':choice;
+  const source=resolvePriceSource(selected,{screens:!!batches.length,imported:!!base && base.mode!=='demo',automatic:!!automatic});
   let pricing;
   if (source==='estimate') {
     if (!batches.length) throw Error('尚无机酒截图候选，请先采集当前行程。');
     if (context.planError) throw Error(context.planError);
     if (report.missing.length) throw Error('以下查询缺少含明确价格的截图候选：'+report.missing.join('；')+'。请打开对应携程查询页采集。');
     pricing=report.pricing;
+  } else if (source==='checkout') {
+    if (!automatic || automatic.automaticSignature!==extSignature() || automatic!==snapshot || autoQuoteGate?.state!=='incomplete') throw Error('请先采集当前行程的结算价。');
+    pricing=TravelQuoteIngest.checkoutReference(extPlan().tasks,automatic);
   } else if (source==='automatic') {
     if (automatic===snapshot && autoQuoteGate) assertAutoQuotes();
     if (!automatic.automaticReady) throw Error('自动报价尚不完整，请补齐：'+(automatic.automaticMissing||[]).join('；'));

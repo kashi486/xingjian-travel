@@ -59,6 +59,10 @@ function hotelReviewCandidates(item,t,party){
    const capturedAt=new Date(text(q.capturedAt,'采集时间',64)).toISOString();
    const accountDiscounts=discountLabels.filter(label=>Array.isArray(q.evidence.accountDiscounts)&&q.evidence.accountDiscounts.includes(label));
    const row={city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts};
+   // Older saved rows lack this evidence and remain available for manual review only.
+   const taxPending=q.reviewReason==='已对账在线支付总额，但页面没有明确含税依据。';
+   const discountPending=accountDiscounts.length>0 && q.reviewReason==='结算价含'+accountDiscounts.join('、')+'，请核对本人优惠资格和含税总额。';
+   if(q.evidence.extraFees===false && (taxPending||discountPending))row.referenceTax=q.evidence.taxIncluded===true?'included':'unknown';
    candidates.set(JSON.stringify([row.hotel,roomType,row.totalPrice,accountDiscounts]),row);
    if(candidates.size===6)break;
   }catch{continue;}
@@ -122,5 +126,21 @@ function reviewMessage(tasks,snapshot){
  const count=rows.filter(q=>missing.some(t=>sameStay(q,t))).length;
  return '已取得 '+snapshot.flights.length+' 条航班报价。'+missing.map(t=>t.cityName).join('、')+'共有 '+count+' 笔整段住宿结算价待核对。请为每站各选一笔，核实税费和优惠资格后保存，即可生成行程。';
 }
-const api={ingest,missingTasks,missingFromSnapshot,reviewMessage};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+function checkoutReference(tasks,snapshot){
+ if(!snapshot?.automatic || !tasks?.length)throw Error('请先查询本次行程的携程报价。');
+ const missing=missingTasks(tasks,snapshot),stays=[...snapshot.hotelStays];
+ if(!missing.length)throw Error('完整报价已就绪，请用扩展自动报价生成。');
+ for(const t of missing){
+  const rows=(snapshot.hotelCheckoutCandidates||[]).filter(q=>sameStay(q,t)&&['unknown','included'].includes(q.referenceTax));
+  if(!rows.length)throw Error(label(t)+' 缺少可用于参考的结算报价，请重新采集。');
+  for(const row of rows){
+   const {hotel,name,roomType,checkIn,checkOut,totalPrice,city,capturedAt,accountDiscounts,referenceTax}=row;
+   stays.push({hotel,name,roomType,checkIn,checkOut,totalPrice,city,provenance:{provider:'携程',estimated:true,
+    verification:'reconciled_checkout_estimate',priceUnit:'stay_total',tax:referenceTax,capturedAt,
+    accountDiscounts,sourceUrl:t.url,basis:'单间整段在线支付金额，优惠资格与最终成交价待核对'}});
+  }
+ }
+ return {...snapshot,estimated:true,checkoutReference:true,source:'携程机票及整段酒店结算参考价',hotelStays:stays};
+}
+const api={ingest,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);
