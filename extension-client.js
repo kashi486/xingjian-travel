@@ -44,7 +44,7 @@ async function extResult(r,context=autoQuoteGate){
  homeRegion();rules();invalidate();quoteOptions();manualBadge();$('run').disabled=false;
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
  const counts=`已导入 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`;
- if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;$('status').className='error';$('status').textContent=message;return;}
+ if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;return;}
  await runCollectedQuotes(counts,saveWarning);
 }
 async function runCollectedQuotes(counts,saveWarning=''){

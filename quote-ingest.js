@@ -116,5 +116,11 @@ function ingest(request,results,previous){
 function missingFromSnapshot(tasks,snapshot){
  return missingTasks(tasks,snapshot).map(label);
 }
-const api={ingest,missingTasks,missingFromSnapshot};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+function reviewMessage(tasks,snapshot){
+ const missing=missingTasks(tasks,snapshot),rows=snapshot.hotelCheckoutCandidates||[];
+ if(!missing.length||!missing.every(t=>t.type==='hotel'&&rows.some(q=>sameStay(q,t))))return '';
+ const count=rows.filter(q=>missing.some(t=>sameStay(q,t))).length;
+ return '已取得 '+snapshot.flights.length+' 条航班报价。'+missing.map(t=>t.cityName).join('、')+'共有 '+count+' 笔整段住宿结算价待核对。请为每站各选一笔，核实税费和优惠资格后保存，即可生成行程。';
+}
+const api={ingest,missingTasks,missingFromSnapshot,reviewMessage};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);

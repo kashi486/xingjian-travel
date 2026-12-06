@@ -162,7 +162,7 @@
     missingBox.replaceChildren();
     if (!tasks.length) return;
     const head = document.createElement('p');
-    head.textContent = `还缺 ${tasks.length} 项报价。可以用扩展重试，也可以点下面的航班或酒店补录。`;
+    head.textContent = TravelQuoteIngest.reviewMessage(tasks, snapshot) ? '选择要核对的住宿报价' : `还缺 ${tasks.length} 项报价。可以用扩展重试，也可以点下面的航班或酒店补录。`;
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.textContent = `重试缺少的 ${tasks.length} 项报价`;
@@ -195,7 +195,12 @@
       byId('extQuery').addEventListener('click', () => resume.remove());
     }
   } catch { /* Manual restore displays its validation error if the saved data is invalid. */ }
-  byId('qRestore').addEventListener('click', renderMissing);
+  byId('qRestore').addEventListener('click', () => {
+    renderMissing();
+    if (!autoQuoteGate || autoQuoteGate.state !== 'incomplete' || autoQuoteGate.signature !== extSignature()) return;
+    const review = TravelQuoteIngest.reviewMessage(autoQuoteGate.tasks, snapshot);
+    if (review) { byId('status').className = ''; byId('status').textContent = review; }
+  });
   new MutationObserver(renderMissing).observe(byId('status'), { childList: true, characterData: true, subtree: true });
   function refreshEditedQuotes(afterSave) {
     const gate = autoQuoteGate;
