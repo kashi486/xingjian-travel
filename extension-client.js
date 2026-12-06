@@ -47,11 +47,17 @@ async function extResult(r,context=autoQuoteGate){
  if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
   if(review && $('priceSource').value==='checkout'){
    await $('run').onclick();
-   $('extStatus').textContent=counts+' 已按所选酒店结算参考价尝试生成行程。'+$('status').textContent+saveWarning;
+   if(!result?.plans?.length)$('extStatus').textContent='已尝试按酒店结算参考价计算。'+$('status').textContent+saveWarning;
   }
   return;}
  await runCollectedQuotes(counts,saveWarning);
 }
+window.addEventListener('travel-plan-selected',()=>{
+ const pricing=result?.pricing;
+ if(!pricing?.checkoutReference)return;
+ const preview=pricing.hotelStays.filter(h=>h.provenance?.verification==='reconciled_checkout_estimate').length;
+ $('extStatus').textContent='本次 GA 使用 '+pricing.flights.length+' 条航班、'+pricing.hotelStays.length+' 条整段住宿，其中 '+preview+' 条住宿按整段结算参考价计算。税费、优惠资格及库存以预订时为准。';
+});
 async function runCollectedQuotes(counts,saveWarning=''){
  const choice=$('priceSource').value;
  const sources=choice==='auto' && typeof inspectPricing==='function'?inspectPricing():null;
