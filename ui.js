@@ -103,9 +103,12 @@
   };
   const taskName = t => t.type === 'flight' ? `${t.fromName} → ${t.toName} 航班 · ${t.date}` : `${t.cityName} 酒店 · ${t.checkIn} 至 ${t.checkOut}`;
   let pendingCheckout = null;
+  const confirmation = byId('qConfirmed').closest('label').lastChild;
+  const genericConfirmation = confirmation.textContent;
   function fillMissing(t, checkout = null) {
     if (!missingTasks().some(task => task.url === t.url)) return;
     pendingCheckout = checkout ? { gate:autoQuoteGate, task:t, checkout } : null;
+    confirmation.textContent = checkout ? '我已核对这家酒店的入住和退房日期、人数、房间数、本人可用的优惠及全部税费（含到店另付费用），表中金额是实际全程总额。' : genericConfirmation;
     showTab('manual');
     quoteOptions();
     const set = (id, value) => { const el = byId(id); if (el) el.value = value; };
@@ -125,7 +128,8 @@
         const detail = new URL('https://hotels.ctrip.com/hotels/detail/');
         for (const [k,v] of Object.entries({cityId:t.cityId,hotelId:checkout.hotel,checkIn:t.checkIn,checkOut:t.checkOut,adult:1,children:0,crn:1})) detail.searchParams.set(k,v);
         set('qUrl',detail.href);
-        set('qTime',qNow());
+        const captured = new Date(checkout.capturedAt);
+        set('qTime',new Date(captured.getTime()-captured.getTimezoneOffset()*60000).toISOString().slice(0,16));
       }
     }
     // 补录说明放在录入表上方，和光标所在位置在同一屏。
@@ -226,7 +230,7 @@
   },true);
   byId('qSave')?.addEventListener('click', () => {
     if (!/已保存/.test(byId('qMessage').textContent)) return;
-    pendingCheckout = null;
+    pendingCheckout = null; confirmation.textContent = genericConfirmation;
     if (byId('fillGuide')) byId('fillGuide').hidden = true;
     refreshEditedQuotes(true);
   });

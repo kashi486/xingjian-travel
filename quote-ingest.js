@@ -56,7 +56,7 @@ function hotelReviewCandidates(item,t,party){
   try{
    validateHotelCheckout(q,t,party,new URL(q.sourceUrl));
    const name=text(q.name,'酒店名称'),roomType=text(q.roomType,'房型');
-   const capturedAt=new Date(q.capturedAt).toISOString();
+   const capturedAt=new Date(text(q.capturedAt,'采集时间',64)).toISOString();
    const accountDiscounts=discountLabels.filter(label=>Array.isArray(q.evidence.accountDiscounts)&&q.evidence.accountDiscounts.includes(label));
    const row={city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts};
    candidates.set(JSON.stringify([row.hotel,roomType,row.totalPrice,accountDiscounts]),row);
