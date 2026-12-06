@@ -126,12 +126,18 @@ function reviewMessage(tasks,snapshot){
  const count=rows.filter(q=>missing.some(t=>sameStay(q,t))).length;
  return '已取得 '+snapshot.flights.length+' 条航班报价。'+missing.map(t=>t.cityName).join('、')+'共有 '+count+' 笔整段住宿结算价待核对。请为每站各选一笔，核实税费和优惠资格后保存，即可生成行程。';
 }
+function referenceRows(t,snapshot){
+ return (snapshot.hotelCheckoutCandidates||[]).filter(q=>sameStay(q,t)&&['unknown','included'].includes(q.referenceTax));
+}
+function missingReferenceTasks(tasks,snapshot){
+ return missingTasks(tasks,snapshot).filter(t=>!referenceRows(t,snapshot).length);
+}
 function checkoutReference(tasks,snapshot){
  if(!snapshot?.automatic || !tasks?.length)throw Error('请先查询本次行程的携程报价。');
  const missing=missingTasks(tasks,snapshot),stays=[...snapshot.hotelStays];
  if(!missing.length)throw Error('完整报价已就绪，请用扩展自动报价生成。');
  for(const t of missing){
-  const rows=(snapshot.hotelCheckoutCandidates||[]).filter(q=>sameStay(q,t)&&['unknown','included'].includes(q.referenceTax));
+  const rows=referenceRows(t,snapshot);
   if(!rows.length)throw Error(label(t)+' 缺少可用于参考的结算报价，请重新采集。');
   for(const row of rows){
    const {hotel,name,roomType,checkIn,checkOut,totalPrice,city,capturedAt,accountDiscounts,referenceTax}=row;
@@ -142,5 +148,5 @@ function checkoutReference(tasks,snapshot){
  }
  return {...snapshot,estimated:true,checkoutReference:true,source:'携程机票及整段酒店结算参考价',hotelStays:stays};
 }
-const api={ingest,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+const api={ingest,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);

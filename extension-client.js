@@ -70,7 +70,7 @@ $('extQuery').onclick=async()=>{
   const {tasks}=extPlan(),signature=extSignature();
   const retry=snapshot.automatic && !snapshot.automaticReady && snapshot.automaticSignature===signature;
   context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature,state:'pending'};
-  if(retry)context.retryTasks=TravelQuoteIngest.missingTasks(tasks,snapshot);
+  if(retry)context.retryTasks=$('priceSource').value==='checkout'?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):TravelQuoteIngest.missingTasks(tasks,snapshot);
   else{extObservations=[];showReadback([]);$('extExport').disabled=true;}
   autoQuoteGate=context;
   invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在采集 · 暂停演示计算';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
