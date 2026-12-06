@@ -60,7 +60,7 @@ window.addEventListener('travel-plan-selected',()=>{
 });
 async function runCollectedQuotes(counts,saveWarning=''){
  const choice=$('priceSource').value;
- if(choice==='estimate'||choice==='snapshot'){
+ if(choice==='snapshot'){
   $('extStatus').textContent=counts+' 自动报价已就绪，请选择本次价格来源并点击生成。'+saveWarning;return;
  }
  $('extStatus').textContent=counts+' 正在自动计算行程…'+saveWarning;

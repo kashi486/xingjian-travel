@@ -157,7 +157,6 @@
     first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true });
   }
   function renderMissing() {
-    refreshPriceOptions(inspectPricing());
     const tasks = missingTasks();
     missingBox.hidden = !tasks.length;
     missingBox.replaceChildren();

@@ -193,22 +193,7 @@ function priceAvailability(context) {
   }
   return {screenshotReason,strictReason,referenceReady};
 }
-function refreshPriceOptions(context){
-  const select=$('priceSource'), note=$('priceAvailability');
-  if(!select || !note)return;
-  const {screenshotReason,strictReason}=priceAvailability(context);
-  const reasons=[];
-  for(const [value,reason] of [['estimate',screenshotReason],['automatic',strictReason]]){
-    const option=select.querySelector('option[value="'+value+'"]');
-    option.disabled=!!reason;
-    if(option.disabled && option.selected)select.value='auto';
-    if(reason)reasons.push(option.textContent+'：'+reason);
-  }
-  note.textContent=reasons.join('\n');
-  note.hidden=!reasons.length;
-}
 function reportPrices(context,state,source='',pricing=null,message='') {
-  if(context)refreshPriceOptions(context);
   const panel=document.getElementById('quoteAudit'),summary=document.getElementById('gaSourceStatus');
   if (!panel || !summary) return;
   const sourceNames={checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
