@@ -239,8 +239,6 @@ function preparePricingRun(context) {
       source=resolvePriceSource('auto',{screens:context.batches.length>0,
         imported:base?.mode==='imported' && !automatic,automatic:false});
     }
-  }else if(choice==='checkout' && !availability.strictReason){
-    source='automatic';
   }
   let pricing;
   if (source==='estimate') {

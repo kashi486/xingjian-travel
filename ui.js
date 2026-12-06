@@ -165,20 +165,13 @@
     head.textContent = TravelQuoteIngest.reviewMessage(tasks, snapshot) ? '选择要核对的住宿报价' : `还缺 ${tasks.length} 项报价。可以用扩展重试，也可以点下面的航班或酒店补录。`;
     const retry = document.createElement('button');
     retry.type = 'button';
-    const reference=['auto','checkout'].includes(byId('priceSource').value) && snapshot.hotelCheckoutCandidates?.length>0;
+    const reference=byId('priceSource').value==='auto' && snapshot.hotelCheckoutCandidates?.length>0;
     const toRetry=reference?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):tasks;
     retry.textContent = reference?`重试缺少的 ${toRetry.length} 项参考报价`:`重试缺少的 ${tasks.length} 项报价`;
     retry.hidden=!toRetry.length;
     if(reference && !toRetry.length)head.textContent='已取得整段住宿参考价。需要核实完整含税价时，可逐笔核对。';
     retry.addEventListener('click', () => { showTab('ext'); byId('extQuery').click(); });
     missingBox.append(head, retry);
-    if(tasks.every(t=>t.type==='hotel' && snapshot.hotelCheckoutCandidates?.some(q=>
-        q.city===t.city && q.checkIn===t.checkIn && q.checkOut===t.checkOut && q.referenceTax))){
-      const preview=document.createElement('button');
-      preview.type='button';preview.textContent='按结算参考价生成（税费及优惠待核对）';
-      preview.onclick=()=>{byId('priceSource').value='checkout';byId('run').click();};
-      missingBox.append(preview);
-    }
     for (const t of tasks) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = '补录 · ' + taskName(t);
