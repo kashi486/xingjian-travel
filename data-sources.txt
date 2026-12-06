@@ -1,0 +1,7 @@
+省市选择：仅大陆省级及市级列表；直辖市归并为同名城市。
+数据源：https://github.com/modood/Administrative-divisions-of-China/blob/master/dist/pc-code.json
+版本：2023-06-30。不是2026年行政区划更新保证。
+城市查询映射：https://webresource.c-ctrip.com/code/cquery/resource/address/flight/flight_new_poi_gb2312.js
+读取日期：2026-11-26；只使用公开目录中的城市代码与数字标识，不推断邻近机场。
+酒店列表参数链接按cityId、checkin、checkout生成；尚未在用户登录态核验结果页筛选值。
+城市列表可选不代表存在直飞、机票库存或已校准报价解析。

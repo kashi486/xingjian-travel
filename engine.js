@@ -1,0 +1,179 @@
+'use strict';
+// All prices in the demo are synthetic. Optimization always uses a fixed snapshot.
+const TravelGA=(()=>{
+ const DAY=86400000, H=3600000;
+ const stamp=(date,hour)=>Date.parse(date+'T00:00:00Z')+hour*H;
+ const date=t=>new Date(t).toISOString().slice(0,10);
+ const clock=t=>new Date(t).toISOString().slice(0,16).replace('T',' ');
+ function demo(cityList=null,startDate="2027-02-01"){
+  const cities=cityList||[{id:'HOME',name:'上海',x:12,y:60},{id:'A',name:'杭州',x:40,y:20},{id:'B',name:'成都',x:80,y:40}];
+  const flights=[],hotels=[];
+  for(let day=0;day<63;day++){
+   const d=date(stamp(startDate,0)+day*DAY);
+   for(let i=0;i<cities.length;i++)for(let j=0;j<cities.length;j++)if(i!==j){
+    const duration=2+(i+j)%2;
+    const standardFare=260+(day*79+i*97+j*53+113)%760;
+    [6,11,15,20,12].forEach((hour,k)=>{
+     const express=k===4;
+     flights.push({id:`F-${day}-${i}-${j}-${k}`,from:cities[i].id,to:cities[j].id,
+      departure:clock(stamp(d,hour)),arrival:clock(stamp(d,hour+duration-(express?0.5:0))),
+      price:express?standardFare+170+(i+j)*15:260+(day*79+i*97+j*53+k*113)%760,connections:k===2?1:0});
+    });
+   }
+   for(let i=1;i<cities.length;i++)for(let level=0;level<2;level++)hotels.push({city:cities[i].id,hotel:'H'+level,name:level?'舒适型酒店':'标准型酒店',date:d,price:180+(day*31+i*43)%240+level*140});
+  }
+  return {schema:1,mode:'demo',source:'内置合成演示数据，不是真实航班或酒店报价',capturedAt:'2026-11-23',currency:'CNY',timezone:'Asia/Shanghai',cities,flights,hotels,activities:[]};
+ }
+ function validate(s){
+  if(!s||!Array.isArray(s.cities)||s.cities.length<2||s.cities.length>9)throw Error('快照需包含2—9座城市（含出发地）');
+  if(s.schema!==1||s.currency!=='CNY'||s.timezone!=='Asia/Shanghai')throw Error('本版支持 schema=1、CNY、Asia/Shanghai；暂不支持跨时区行程');
+  if(!s.source||!s.capturedAt||!['demo','imported'].includes(s.mode))throw Error('请提供来源、采集时间和 mode（demo 或 imported）');
+  const ids=s.cities.map(c=>c.id);if(new Set(ids).size!==ids.length)throw Error('城市编号不能重复');
+  if(s.cities.some(c=>!c.name||typeof c.id!=='string'||!Number.isFinite(c.x)||!Number.isFinite(c.y)))throw Error('城市需有 id、name 和示意坐标 x/y');
+  if(!Array.isArray(s.flights)||!Array.isArray(s.hotels)||s.flights.length>50000||s.hotels.length>50000)throw Error('航班、酒店数组缺失或过大');
+  if(s.activities!==undefined&&(!Array.isArray(s.activities)||s.activities.length>50000))throw Error('旧活动费用数组无效或过大');
+  const validTime=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(x)&&Number.isFinite(Date.parse(x.replace(' ','T')+'Z'));
+  const money=x=>Number.isFinite(x)&&x>=0;
+  const optionalText=x=>x===undefined||x===null||typeof x==='string'&&x.length<=300;
+  if(s.flights.some(f=>!optionalText(f.number)||!optionalText(f.airline)))throw Error('航班号、航空公司必须是文本且不超过300字');
+  if(s.hotels.some(h=>!optionalText(h.roomType))||(Array.isArray(s.hotelStays)&&s.hotelStays.some(h=>!optionalText(h.roomType))))throw Error('酒店房型必须是文本且不超过300字');
+  if(s.flights.some(f=>!ids.includes(f.from)||!ids.includes(f.to)||f.from===f.to||!validTime(f.departure)||!validTime(f.arrival)||f.arrival<=f.departure||!money(f.price)||!Number.isInteger(f.connections)||f.connections<0))throw Error('航班字段无效：检查城市、时间、总价和中转次数');
+  if(s.hotels.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.date)||!money(h.price)))throw Error('酒店字段无效');
+  if(s.hotelStays!==undefined&&(!Array.isArray(s.hotelStays)||s.hotelStays.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.checkIn)||!/^\d{4}-\d\d-\d\d$/.test(h.checkOut)||h.checkOut<=h.checkIn||!money(h.totalPrice))))throw Error('整段酒店报价无效');
+  const keys=s.hotels.map(h=>[h.city,h.hotel,h.date].join('|'));if(new Set(keys).size!==keys.length)throw Error('同一酒店同一晚只能有一个可比报价');
+  if((s.activities||[]).some(a=>!ids.includes(a.city)||!a.name||!money(a.price)))throw Error('活动字段无效');
+  return s;
+ }
+ function rng(seed){let a=seed>>>0;return ()=>{a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
+ const moneySum=(...values)=>values.reduce((sum,value)=>sum+Math.round(value*100),0)/100;
+ function legacyLocalSpend(snapshot,city){
+  return moneySum(...(snapshot.activities||[]).filter(row=>row.city===city).map(row=>row.price));
+ }
+ function evaluate(g,s,c){
+  const lookup=Object.fromEntries(s.cities.map(x=>[x.id,x]));
+  let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
+  const legs=[],stays=[],reasons=[];let lodging=0,air=0,expectedLocalSpend=0,maxBudgetUtilization=0;
+  function fail(message){return {feasible:false,reasons:[...reasons,message],violation:100+reasons.length,legs,stays,cost,transport};}
+  for(let leg=0;leg<=g.route.length;leg++){
+   const target=leg<g.route.length?g.route[leg]:c.home;
+   const departDate=date(now), earliest=leg===0?stamp(departDate,c.leave):now;
+   const candidates=s.flights.filter(f=>f.from===current&&f.to===target&&f.departure.slice(0,10)===departDate&&f.departure.slice(0,10)===f.arrival.slice(0,10)&&f.connections<=c.connections)
+    .map(f=>({...f,dep:Date.parse(f.departure.replace(' ','T')+'Z'),arr:Date.parse(f.arrival.replace(' ','T')+'Z')}))
+    .filter(f=>f.dep-(c.ground+c.buffer)*H>=earliest&&f.arr+c.ground*H<=stamp(departDate,c.arrive))
+    .sort((a,b)=>a.price-b.price||a.dep-b.dep);
+   if(!candidates.length)return fail(`${lookup[current].name}→${lookup[target].name} ${departDate}：无符合离店、中转及到达时间限制的航班`);
+   const f=candidates[g.flight[leg]%candidates.length];
+   const leave=f.dep-(c.ground+c.buffer)*H,reach=f.arr+c.ground*H;
+   transport+=(reach-leave)/H;cost=moneySum(cost,f.price);air=moneySum(air,f.price);
+   legs.push({...f,leave:clock(leave),reach:clock(reach),doorHours:(reach-leave)/H});
+   if(target===c.home){now=reach;break;}
+   const rule=c.cities[target], nights=g.nights[target],endDate=date(reach+nights*DAY);
+   if(rule.arrivalDate){
+    const planned=stamp(rule.arrivalDate,0),delta=(stamp(date(reach),0)-planned)/DAY;
+    if(delta<0||delta>rule.flex)return fail(`${lookup[target].name}：到达日期超出本站计划及可推迟范围`);
+    if(endDate!==date(stamp(rule.departureDate,0)+delta*DAY))return fail(`${lookup[target].name}：住宿晚数与本站离开日期不一致`);
+   }
+   const roomAccess=Math.max(reach,stamp(date(reach),15));
+   const lastSleep=Math.max(stamp(date(reach+(nights-1)*DAY),23),roomAccess);
+   const ready=Math.max(stamp(endDate,c.leave),lastSleep+c.rest*H);
+   if(date(ready)!==endDate)return fail(`${lookup[target].name}：休息时间不足以衔接离店日期`);
+   const hotelIds=[...new Set(s.hotels.filter(h=>h.city===target).map(h=>h.hotel))];
+   const options=hotelIds.map(id=>{
+    const entries=Array.from({length:nights},(_,d)=>s.hotels.find(h=>h.city===target&&h.hotel===id&&h.date===date(reach+d*DAY)));
+    return entries.every(h=>h&&(h.roomType??null)===(entries[0]?.roomType??null))?{name:entries[0].name,roomType:entries[0].roomType??null,price:moneySum(...entries.map(h=>h.price))}:null;
+   }).filter(Boolean).concat((s.hotelStays||[]).filter(h=>h.city===target&&h.checkIn===date(reach)&&h.checkOut===endDate).map(h=>({name:h.name,roomType:h.roomType??null,price:h.totalPrice,provenance:h.provenance}))).sort((a,b)=>a.price-b.price);
+   if(!options.length)return fail(`${lookup[target].name}：没有覆盖全部住宿夜晚的同一家酒店报价`);
+   const hotel=options[g.hotel[target]%options.length];
+   const local=rule.expectedLocalSpend===undefined?legacyLocalSpend(s,target):rule.expectedLocalSpend;
+   const stationCost=moneySum(f.price,hotel.price,local);
+   const budgetUtilization=rule.budget===undefined?null:stationCost/rule.budget;
+   lodging=moneySum(lodging,hotel.price);
+   expectedLocalSpend=moneySum(expectedLocalSpend,local);
+   cost=moneySum(cost,hotel.price,local);
+   if(budgetUtilization!==null){
+    maxBudgetUtilization=Math.max(maxBudgetUtilization,budgetUtilization);
+    if(stationCost>rule.budget)reasons.push(`${lookup[target].name}：本站预计 ¥${stationCost}，超过本站预算上限 ¥${rule.budget}`);
+   }
+   stays.push({stationCost,inboundAirfare:f.price,expectedLocalSpend:local,budget:rule.budget??null,budgetUtilization,
+    city:target,name:lookup[target].name,nights,arrival:reach,ready,hotel:hotel.name,roomType:hotel.roomType??null,
+    hotelProvenance:hotel.provenance??null,hotelPrice:hotel.price,minPlay:rule.play});
+   current=target;now=ready;
+  }
+  // Effective free time: overlap with 09:00—20:00, bounded by hotel arrival and next hotel departure.
+  for(let i=0;i<stays.length;i++){
+   const st=stays[i],leave=Date.parse(legs[i+1].leave.replace(' ','T')+'Z');let hours=0;
+   for(let d=stamp(date(st.arrival),0);d<=leave;d+=DAY){
+    const firstDay=stamp(date(st.arrival),0);
+    const restEnd=d>firstDay?Math.max(d-DAY+23*H, d===firstDay+DAY?Math.max(st.arrival,firstDay+15*H):0)+c.rest*H:st.arrival;
+    const start=Math.max(st.arrival,d+9*H,restEnd), end=Math.min(leave,d+20*H);
+    hours+=Math.max(0,end-start)/H;
+   }
+   st.play=hours;st.checkIn=date(st.arrival);st.checkOut=date(leave);playTotal+=hours;
+   if(hours<st.minPlay)reasons.push(`${st.name}可游玩时间 ${hours.toFixed(1)}h，少于要求 ${st.minPlay}h`);
+  }
+  if(now>stamp(c.end,24))reasons.push('超出假期最晚返回时间');
+  if(cost>c.budget)reasons.push('超过总预算');
+  return {feasible:!reasons.length,reasons,violation:reasons.length,cost,transport,playTotal,air,lodging,expectedLocalSpend,maxBudgetUtilization,legs,stays,returnTime:clock(now)};
+ }
+ const objectives=['cost','transport','maxBudgetUtilization'];
+ const dominates=(a,b)=>a.feasible!==b.feasible?a.feasible:!a.feasible?a.violation<b.violation:
+  objectives.every(key=>a[key]<=b[key])&&objectives.some(key=>a[key]<b[key]);
+ function rank(pop){
+  const remaining=new Set(pop.map((_,i)=>i)),fronts=[];
+  while(remaining.size){const front=[...remaining].filter(i=>![...remaining].some(j=>i!==j&&dominates(pop[j].v,pop[i].v)));front.forEach(i=>remaining.delete(i));fronts.push(front);}
+  fronts.forEach((front,r)=>{front.forEach(i=>{pop[i].rank=r;pop[i].crowd=0;});for(const key of objectives){
+   const order=front.slice().sort((i,j)=>pop[i].v[key]-pop[j].v[key]);if(!order.length)continue;
+   const range=pop[order.at(-1)].v[key]-pop[order[0]].v[key];if(!range)continue;
+   pop[order[0]].crowd=pop[order.at(-1)].crowd=Infinity;
+   for(let k=1;k<order.length-1;k++)pop[order[k]].crowd+=(pop[order[k+1]].v[key]-pop[order[k-1]].v[key])/range;
+  }});return pop.sort((a,b)=>a.rank-b.rank||b.crowd-a.crowd);
+ }
+ async function optimize(s,c,progress=()=>{}){
+  validate(s);const ids=Object.keys(c.cities);if(!ids.length||ids.includes(c.home)||!s.cities.some(x=>x.id===c.home)||ids.some(id=>!s.cities.some(x=>x.id===id)))throw Error('请选择有效且不同于出发地的目的地');
+  if(c.end<c.start||!Number.isFinite(stamp(c.start,0))||!Number.isFinite(stamp(c.end,0))||stamp(c.end,0)-stamp(c.start,0)>60*DAY)throw Error('假期需为有效日期且不超过60天');
+  for(const r of Object.values(c.cities)){
+   if(r.expectedLocalSpend!==undefined&&(!Number.isFinite(r.expectedLocalSpend)||r.expectedLocalSpend<0))throw Error('预计当地支出必须为非负金额');
+   if(r.budget!==undefined&&(!Number.isFinite(r.budget)||r.budget<=0))throw Error('本站预算上限必须为正数');
+  }
+  for(const r of Object.values(c.cities))if(r.arrivalDate&&(!Number.isFinite(stamp(r.arrivalDate,0))||!Number.isFinite(stamp(r.departureDate,0))||r.departureDate<=r.arrivalDate||!Number.isInteger(r.flex)||r.flex<0||r.flex>7||!Number.isFinite(r.budget)||r.budget<=0))throw Error('请检查各城市的到达/离开日期、预算及0—7天推迟范围');
+  for(const r of Object.values(c.cities))if(!Number.isInteger(r.min)||!Number.isInteger(r.max)||r.min<1||r.max<r.min||r.max>14||!Number.isFinite(r.play)||r.play<0)throw Error('住宿范围需为1—14晚，最低游玩时间不得为负');
+  if(![c.leave,c.arrive,c.rest,c.ground,c.buffer,c.budget,c.connections,c.population,c.generations,c.seed,c.flex].every(Number.isFinite)||c.budget<=0||c.leave<0||c.leave>23||c.arrive<1||c.arrive>24||c.rest<0||c.rest>24||c.ground<0||c.buffer<0||![0,1,2].includes(c.connections)||!Number.isInteger(c.flex)||c.flex<0||c.flex>7||!Number.isInteger(c.population)||c.population<10||c.population>100||!Number.isInteger(c.generations)||c.generations<1||c.generations>150)throw Error('请检查时间、预算和算法参数范围');
+  const random=rng(c.seed),int=n=>Math.floor(random()*n),shuffle=a=>{a=a.slice();for(let i=a.length-1;i;i--){const j=int(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
+  const make=()=>({route:shuffle(ids),nights:Object.fromEntries(ids.map(id=>[id,c.cities[id].min+int(c.cities[id].max-c.cities[id].min+1)])),hotel:Object.fromEntries(ids.map(id=>[id,int(100)])),flight:Array.from({length:ids.length+1},()=>int(100)),offset:int(c.flex+1)});
+  let evaluations=0;const cache=new Map(),assess=g=>{const k=JSON.stringify(g);if(!cache.has(k)){cache.set(k,evaluate(g,s,c));evaluations++;}return {g,v:cache.get(k)};};
+  const single=(a,b)=>Number(b.v.feasible)-Number(a.v.feasible)||(!a.v.feasible?a.v.violation-b.v.violation:0)||a.v.cost-b.v.cost;
+  const sort=p=>c.mode!=='single'?rank(p):p.sort(single);
+  let pop=sort(Array.from({length:c.population},()=>assess(make()))),archive=[],history=[];
+  function record(gen){
+   const unique=new Map();
+   for(const p of [...archive,...pop]){
+    if(!p.v.feasible)continue;
+    const key=objectives.map(axis=>p.v[axis]).join('|');
+    if(!unique.has(key))unique.set(key,{g:p.g,v:p.v});
+   }
+   archive=sort([...unique.values()]);
+   archive=c.mode!=='single'?archive.filter(p=>p.rank===0).slice(0,160):archive.slice(0,30);
+   const feasible=pop.filter(p=>p.v.feasible);history.push({generation:gen,best:archive.length?Math.min(...archive.map(p=>p.v.cost)):null,feasible:feasible.length});
+  }
+  record(0);
+  for(let gen=1;gen<=c.generations;gen++){
+   const children=[];const select=()=>{const a=pop[int(pop.length)],b=pop[int(pop.length)];return c.mode!=='single'?(a.rank<b.rank||a.rank===b.rank&&a.crowd>b.crowd?a:b):(single(a,b)<=0?a:b);};
+   while(children.length<c.population){
+    const a=select().g,b=select().g;let g=JSON.parse(JSON.stringify(a));
+    if(random()<.85){const cut=int(ids.length)+1;g.route=a.route.slice(0,cut).concat(b.route.filter(id=>!a.route.slice(0,cut).includes(id)));for(const id of ids)if(random()<.5){g.nights[id]=b.nights[id];g.hotel[id]=b.hotel[id];}g.flight=g.flight.map((x,i)=>random()<.5?x:b.flight[i]);if(random()<.5)g.offset=b.offset;}
+    if(random()<.4){const i=int(ids.length),j=int(ids.length);[g.route[i],g.route[j]]=[g.route[j],g.route[i]];}
+    if(random()<.4){const id=ids[int(ids.length)],r=c.cities[id];g.nights[id]=r.min+int(r.max-r.min+1);}
+    if(random()<.4)g.flight[int(g.flight.length)]=int(100);
+    if(random()<.2)g.hotel[ids[int(ids.length)]]=int(100);
+    if(random()<.2)g.offset=int(c.flex+1);
+    children.push(assess(g));
+   }
+   pop=sort([...pop,...children]).slice(0,c.population);record(gen);
+   if(gen%5===0){progress(gen/c.generations);await new Promise(r=>setTimeout(r,0));}
+  }
+  const plans=archive.sort((a,b)=>a.v.cost-b.v.cost||a.v.transport-b.v.transport||a.v.maxBudgetUtilization-b.v.maxBudgetUtilization);
+  return {plans,history,evaluations,diagnostics:pop[0].v.reasons,config:c,source:s.source,capturedAt:s.capturedAt,seed:c.seed};
+ }
+ return {demo,validate,optimize,evaluate,legacyLocalSpend};
+})();
+if(typeof module!=='undefined')module.exports=TravelGA;

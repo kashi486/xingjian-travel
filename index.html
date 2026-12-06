@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>行间 · 假期行程优化</title>
+<link rel="stylesheet" href="style.css?v=20261206a">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#top" aria-label="行间首页"><span class="logo" aria-hidden="true">行</span><span>行间<small>跨城假期规划</small></span></a>
+  <nav class="stepnav" aria-label="规划步骤">
+    <a href="#step1" data-nav="step1"><b>1</b>填写行程</a>
+    <a href="#step2" data-nav="step2"><b>2</b>准备报价</a>
+    <a href="#step3" data-nav="step3"><b>3</b>生成方案</a>
+  </nav>
+  <span class="pill" id="modeBadge">合成数据演示</span>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="hero-text">
+      <h1>一次去好几个城市？<br>帮你算出<em>最省心</em>的走法。</h1>
+      <p>填写出发地、想去的城市和日期，行间会比较机票、酒店和当地花费，给出几套可选路线，并告诉你每套<b>花多少钱</b>、<b>路上多久</b>、<b>哪一站预算最紧</b>。</p>
+      <div class="hero-actions">
+        <button id="loadIntercityExample" class="primary big" type="button">先看一个示例 · 北京⇄杭州</button>
+        <a class="ghost big" href="#step1">自己开始规划 ↓</a>
+      </div>
+      <p class="tiny">所有计算在你的浏览器里完成，不会上传你的行程。</p>
+    </div>
+    <ol class="howto" aria-label="三步完成">
+      <li><b>1</b><div><strong>填写行程</strong><span>出发城市、目的地、日期和预算</span></div></li>
+      <li><b>2</b><div><strong>准备报价</strong><span>先用示例价格，或录入真实机酒价格</span></div></li>
+      <li><b>3</b><div><strong>生成方案</strong><span>一键计算，挑一套最合适的</span></div></li>
+    </ol>
+  </section>
+
+  <div class="flow">
+    <!-- 第 1 步：所有行程设置都放在 aside 中，修改任何一项都会提示重新生成 -->
+    <aside id="setup">
+      <section class="step card" id="step1" aria-labelledby="step1Title">
+        <header class="step-head"><span class="num">1</span><div><h2 id="step1Title">填写你的行程</h2><p>从哪出发、去哪些城市、什么时候去。</p></div></header>
+
+        <div class="group">
+          <h3>出发与返回</h3>
+          <select id="home" hidden aria-hidden="true"></select><input id="homeName" type="hidden" value="上海">
+          <div id="homeEditLabel"><span class="field-heading sr-only">出发及返回城市</span><div id="homeRegion" class="two"></div></div>
+          <div class="three-col">
+            <label>最早出发<input type="date" id="start"></label>
+            <label>最晚回家<input type="date" id="end"></label>
+            <label>全程总预算 (元)<input id="budget" type="number" min="1" value="14000"></label>
+          </div>
+          <p class="tip">总预算包括所有机票（含回家的航班）、酒店和当地花费。</p>
+        </div>
+
+        <div class="group">
+          <h3>要去的城市 <span class="muted">按游玩顺序填写</span></h3>
+          <div id="cityRules"></div>
+          <button id="addCity" class="add-city" type="button">＋ 再加一个城市</button>
+          <details class="help">
+            <summary>每个城市的字段是什么意思？</summary>
+            <dl>
+              <dt>当地花费</dt><dd>在这座城市整段停留的吃饭、市内交通、门票等预计花费。</dd>
+              <dt>本站预算</dt><dd>这一站最多愿意花多少：飞到这里的机票 + 住宿 + 当地花费。只用于检查超支和比较。</dd>
+              <dt>可推迟</dt><dd>如果晚几天出发能更便宜，最多允许整体推迟几天。填 0 表示日期固定。</dd>
+              <dt>最少游玩</dt><dd>在这座城市至少要有多少小时的游玩时间。</dd>
+            </dl>
+          </details>
+        </div>
+
+        <details class="advanced">
+          <summary><span>高级设置（可选）</span><small>舒适度要求与计算参数，默认值适合大多数人</small></summary>
+          <div class="group">
+            <h3>舒适度底线 <span class="muted">不满足的方案不会推荐</span></h3>
+            <div class="two">
+              <label>最早几点离开酒店<input id="leave" type="number" min="0" max="23" value="8"></label>
+              <label>最晚几点到达酒店<input id="arrive" type="number" min="1" max="24" value="22"></label>
+              <label>每晚至少休息 (小时)<input id="rest" type="number" min="0" max="24" value="8"></label>
+              <label>中转<select id="connections"><option value="0">只坐直飞</option><option value="1">最多一次</option><option value="2">最多两次</option></select></label>
+              <label>去机场单程 (小时)<input id="ground" type="number" min="0" value="1" step="0.5"></label>
+              <label>起飞前提前到 (小时)<input id="buffer" type="number" min="0" value="2" step="0.5"></label>
+            </div>
+            <p class="tip">“最晚到达酒店”也适用于最后回家。中转只接受当天到达的航班。</p>
+          </div>
+          <div class="group">
+            <h3>计算方式</h3>
+            <label>优化目标<select id="mode"><option value="multi" selected>多目标：同时比较费用、路上时间和各站预算</option><option value="single">单目标：只找最便宜的</option></select></label>
+            <div class="three-col">
+              <label>种群规模<input id="population" type="number" min="10" max="100" value="60"></label>
+              <label>迭代代数<input id="generations" type="number" min="1" max="150" value="60"></label>
+              <label>随机种子<input id="seed" type="number" value="3"></label>
+            </div>
+            <p class="tip">数值越大搜索越充分，但更慢。相同的种子和输入会得到相同结果。</p>
+          </div>
+        </details>
+      </section>
+    </aside>
+
+    <div class="results">
+      <!-- 第 2 步：选择报价来源 -->
+      <section class="step card" id="step2" aria-labelledby="step2Title">
+        <header class="step-head"><span class="num">2</span><div><h2 id="step2Title">准备机票和酒店价格</h2><p>计算需要价格数据。第一次使用，直接用示例价格就行。</p></div></header>
+        <div class="source-tabs" role="tablist" aria-label="价格来源">
+          <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="true" data-tab="demo"><strong>示例价格</strong><span>零准备，先看看效果</span></button>
+          <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong><span>自己查好价格再填进来</span></button>
+          <button type="button" role="tab" id="tab-ext" aria-controls="pane-ext" aria-selected="false" data-tab="ext"><strong>浏览器扩展</strong><span>自动读取携程页面价格</span></button>
+        </div>
+        <div class="tabpane" id="pane-demo" role="tabpanel" aria-labelledby="tab-demo">
+          <div class="notice">
+            <p class="current-source"><span>当前数据</span><span id="source"></span></p>
+            <p>示例价格是<b>合成数据</b>，不代表真实机票和酒店，适合熟悉流程。用真实城市名也不会生成真实报价。</p>
+            <div class="actions">
+              <button id="demo" type="button">恢复示例数据</button>
+              <label class="filebutton">导入报价快照 (.json)<input type="file" id="import" accept=".json"></label>
+              <button id="exportData" type="button">下载数据模板</button>
+            </div>
+            <details class="help">
+              <summary>报价数据有什么要求？</summary>
+              <p>时间统一按北京时间（Asia/Shanghai），金额统一为人民币；所有报价请按相同的人数、房间数、含税和行李口径录入。导入快照不会自动核实库存。导入模式下新增的城市，必须已有对应的航班和酒店数据。旧快照中的“活动费用”会预填为当地花费，可直接修改。</p>
+            </details>
+          </div>
+        </div>
+        <div class="tabpane" id="pane-manual" role="tabpanel" aria-labelledby="tab-manual" hidden></div>
+        <div class="tabpane" id="pane-ext" role="tabpanel" aria-labelledby="tab-ext" hidden></div>
+      </section>
+
+      <!-- 第 3 步：生成 -->
+      <section class="step card" id="step3" aria-labelledby="step3Title">
+        <header class="step-head"><span class="num">3</span><div><h2 id="step3Title">生成参考行程</h2><p>检查好前两步，点下面的按钮。通常几秒内完成。</p></div></header>
+        <div class="run-row">
+          <label class="source-select">本次使用的价格<select id="priceSource"><option value="auto">自动选择（推荐）</option><option value="estimate">携程截图起价估算</option><option value="snapshot">导入快照 / 手动录入 / 示例</option><option value="automatic">扩展自动读取的报价</option></select></label>
+          <button class="primary big" id="run" type="button">生成参考行程 →</button>
+        </div>
+        <progress id="progress" value="0" max="1"></progress>
+        <div id="status" role="status" aria-live="polite">填好行程后，点击“生成参考行程”。</div>
+        <div id="missingQuotes" class="missing-quotes" hidden></div>
+        <div id="gaSourceStatus" class="tip" aria-live="polite">尚未运行。</div>
+        <button id="viewResult" type="button" hidden>查看参考行程 ↓</button>
+      </section>
+
+      <!-- 结果 -->
+      <div id="itineraryResult" role="region" aria-labelledby="resultHeading">
+        <h2 id="resultHeading" tabindex="-1">你的参考行程</h2>
+        <div class="result-empty"><span aria-hidden="true">🧭</span><p>还没有方案。完成上面三步后，结果会出现在这里。<br>不确定怎么填？点页面顶部的“先看一个示例”。</p></div>
+        <div class="stats">
+          <div><span>预计总费用</span><strong id="cost">—</strong><small>机票 + 酒店 + 当地花费</small></div>
+          <div><span>路上总时间</span><strong id="transport">—</strong><small>门到门，含去机场、候机和中转</small></div>
+          <div><span>最紧的一站</span><strong id="budgetPressure">—</strong><small>该站花费占本站预算的比例</small></div>
+        </div>
+
+        <section class="card">
+          <div class="title"><h3>可选方案</h3><button id="download" type="button" disabled>导出所选方案</button></div>
+          <p class="tip">点击一个方案查看详情。标签说明它在哪方面最好；三项指标都是越低越好。</p>
+          <div id="plans"></div>
+        </section>
+
+        <section class="card">
+          <div class="title"><h3>行程详情</h3><button id="animate" type="button" disabled>播放路线</button></div>
+          <canvas id="map" height="280"></canvas>
+          <p class="tip">路线图只是示意，城市位置不代表真实地理位置。</p>
+          <div id="timeline" class="empty">你的行程会显示在这里。每段出行都已检查舒适度和时间衔接。</div>
+        </section>
+
+        <details class="card insights" id="insights">
+          <summary>进阶：方案分布与搜索过程</summary>
+          <h3>费用 vs 路上时间</h3>
+          <p class="tip">每个点是一套方案，越靠左下越好。橙色是当前选中的方案；预算占用率见方案列表。推荐仅限本次搜索找到的方案。</p>
+          <canvas id="pareto" height="220"></canvas>
+          <h3>搜索过程 <span id="evaluation" class="muted">尚未运行</span></h3>
+          <p class="tip">曲线是每一代找到的最低费用。空白表示那时还没找到可行行程。</p>
+          <canvas id="curve" height="180"></canvas>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。所有计算在当前浏览器中完成。</footer>
+</main>
+<script src="engine.js?v=intercity2"></script><script src="regions.js"></script><script src="query-plan.js"></script><script src="intercity-example.js"></script><script src="app.js?v=20261205e"></script><script src="quote-entry.js?v=intercity2"></script><script src="quote-ingest.js?v=20261126-reader"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261206a"></script><script src="vision-schema.js?v=1"></script><script src="screenshot-estimates.js?v=20261205e"></script><script src="screenshot-inbox.js?v=intercity2"></script><script src="ui.js?v=20261206a"></script>
+</body>
+</html>
