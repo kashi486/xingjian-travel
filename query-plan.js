@@ -10,7 +10,13 @@ function checkTask(t){
   const a=city(t.fromName),b=city(t.toName);
   if(!a||!b||t.fromCode!==a.code||t.toCode!==b.code||a.code===b.code)throw Error('航班城市与查询代码不匹配');
   if(![t.from,t.to].every(x=>typeof x==='string'&&x.length>0&&x.length<80))throw Error('查询城市标识无效');
-  return {type:'flight',from:t.from,to:t.to,fromName:t.fromName,toName:t.toName,fromCode:a.code,toCode:b.code,date:date(t.date),url:`https://flights.ctrip.com/online/list/oneway-${a.code}-${b.code}?depdate=${t.date}`};
+  let bounds={};
+  if(t.flightWindow){
+   const {earliest,latest}=t.flightWindow;
+   if(!Number.isInteger(earliest)||!Number.isInteger(latest)||earliest<0||earliest>1440||latest<0||latest>1440)throw Error('航班查询时段无效');
+   bounds={flightWindow:{earliest,latest}};
+  }
+  return {...bounds,type:'flight',from:t.from,to:t.to,fromName:t.fromName,toName:t.toName,fromCode:a.code,toCode:b.code,date:date(t.date),url:`https://flights.ctrip.com/online/list/oneway-${a.code}-${b.code}?depdate=${t.date}`};
  }
  const c=city(t.cityName);if(!c||c.id!==String(t.cityId))throw Error('酒店城市与查询标识不匹配');
  date(t.checkIn);date(t.checkOut);if(t.checkOut<=t.checkIn)throw Error('酒店退房日期必须晚于入住日期');
