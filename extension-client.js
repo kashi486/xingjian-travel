@@ -144,6 +144,14 @@ async function handshakeExtension(){
  if(sequence!==handshakeSequence)return;
  const messages={ready:'本机识别服务已就绪。',permission_needed:'打开行间扩展 → 账号与本机配对 → 允许行间打开时连接本机服务，再刷新此页。',offline:'未连接到本机识别服务。在 Mac 上首次使用请下载本机识别服务，运行「安装按需启动.command」后刷新。'};
  companionStatus.textContent=messages[state]||messages.offline;
+ if(state==='offline'){
+  const link=document.createElement('a');link.href=extPanel.querySelector('a[href^="xingjian-companion.zip"]').href;link.download='xingjian-companion.zip';
+  link.textContent='下载 Mac 本机服务';companionStatus.append(' ',link);
+ }
+ if(state!=='ready'){
+  const retry=document.createElement('button');retry.type='button';retry.textContent='重新检测本机服务';
+  retry.addEventListener('click',handshakeExtension,{once:true});companionStatus.append(' ',retry);
+ }
 }
 window.addEventListener('message',e=>{
  if(e.source===window && e.origin===location.origin && e.data?.channel==='xingjian-bridge-ready')handshakeExtension();
