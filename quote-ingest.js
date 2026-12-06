@@ -7,6 +7,17 @@ const time=v=>{if(typeof v!=='string'||!/^\d{4}-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5
 const money=v=>{if(typeof v!=='number'||!Number.isFinite(v)||v<0||Math.abs(v*100-Math.round(v*100))>1e-6)throw Error('缺少有效的含税总价');return v;};
 const key=t=>t.type==='flight'?JSON.stringify(['flight',t.from,t.to,t.date]):JSON.stringify(['hotel',t.city,t.checkIn,t.checkOut]);
 const label=t=>t.type==='flight'?`${t.fromName}→${t.toName} ${t.date}`:`${t.cityName}酒店 ${t.checkIn}至${t.checkOut}`;
+function validateHotelCheckout(q,t,party,sourceUrl){
+  const e=q.evidence;
+  if(!e||e.searchUrl!==t.url||e.detailUrl!==sourceUrl.href||e.checkoutUrl!=='https://hotels.ctrip.com/hotels/booknew'||e.totalReconciled!==true)throw Error('缺少对应酒店的结算记录');
+  if(sourceUrl.origin!=='https://hotels.ctrip.com'||sourceUrl.pathname!=='/hotels/detail/'||sourceUrl.username||sourceUrl.password)throw Error('酒店产品链接不匹配');
+  for(const [p,v] of Object.entries({cityId:t.cityId,hotelId:q.hotel,checkIn:t.checkIn,checkOut:t.checkOut,adult:party.adults,children:party.children,crn:party.rooms}))if(sourceUrl.searchParams.getAll(p).length!==1||sourceUrl.searchParams.get(p)!==String(v))throw Error('产品链接的城市、日期或人数不匹配');
+  const nights=(Date.parse(t.checkOut)-Date.parse(t.checkIn))/86400000;
+  if(!Array.isArray(e.nightly)||e.nightly.length!==nights||!Array.isArray(e.adjustments))throw Error('酒店逐晚明细不完整');
+  let cents=0;for(let i=0;i<nights;i++){if(e.nightly[i].date!==new Date(Date.parse(t.checkIn)+i*86400000).toISOString().slice(5,10))throw Error('逐晚费用日期不匹配');cents+=Math.round(money(e.nightly[i].price)*100);}
+  for(const value of e.adjustments){if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value*100-Math.round(value*100))>1e-6)throw Error('酒店费用调整无效');cents+=Math.round(value*100);}
+  if(cents!==Math.round(money(q.totalPrice)*100))throw Error('酒店明细与总额不一致');
+}
 function normalize(q,t,party){
  if(q.status!=='complete_quote'||q.type!==t.type)throw Error('记录尚未完成解析核验');
  if(q.provider!=='携程'||q.currency!=='CNY')throw Error('来源或币种不匹配');
@@ -15,14 +26,8 @@ function normalize(q,t,party){
  if(sourceUrl.protocol!=='https:'||sourceUrl.hostname!==target.hostname)throw Error('来源链接不匹配');
  const product=t.type==='hotel'&&sourceUrl.pathname==='/hotels/detail/';
  if(product){
-  const e=q.evidence;
-  if(!e||e.searchUrl!==t.url||e.detailUrl!==sourceUrl.href||e.checkoutUrl!=='https://hotels.ctrip.com/hotels/booknew'||e.taxIncluded!==true||e.totalReconciled!==true)throw Error('酒店产品缺少含税总额证据');
-  for(const [p,v] of Object.entries({cityId:t.cityId,hotelId:q.hotel,checkIn:t.checkIn,checkOut:t.checkOut,adult:party.adults,children:party.children,crn:party.rooms}))if(sourceUrl.searchParams.get(p)!==String(v))throw Error('产品链接的城市、日期或人数不匹配');
-  const nights=(Date.parse(t.checkOut)-Date.parse(t.checkIn))/86400000;
-  if(!Array.isArray(e.nightly)||e.nightly.length!==nights||!Array.isArray(e.adjustments))throw Error('酒店逐晚明细不完整');
-  let cents=0;for(let i=0;i<nights;i++){if(e.nightly[i].date!==new Date(Date.parse(t.checkIn)+i*86400000).toISOString().slice(5,10))throw Error('逐晚费用日期不匹配');cents+=Math.round(money(e.nightly[i].price)*100);}
-  for(const value of e.adjustments){if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value*100-Math.round(value*100))>1e-6)throw Error('酒店费用调整无效');cents+=Math.round(value*100);}
-  if(cents!==Math.round(money(q.totalPrice)*100))throw Error('酒店明细与总额不一致');
+  validateHotelCheckout(q,t,party,sourceUrl);
+  if(q.evidence.taxIncluded!==true)throw Error('酒店产品缺少含税总额证据');
  }else{
   if(sourceUrl.pathname!==target.pathname)throw Error('来源链接不匹配');
   for(const p of t.type==='flight'?['depdate']:['cityId','checkin','checkout'])if(sourceUrl.searchParams.get(p)!==target.searchParams.get(p))throw Error('来源链接的城市或日期不匹配');
@@ -39,6 +44,28 @@ function normalize(q,t,party){
  if(q.city!==t.city||day(q.checkIn)!==t.checkIn||day(q.checkOut)!==t.checkOut)throw Error('酒店城市或入住退房日期不匹配');
  return {city:t.city,hotel:text(q.hotel,'酒店标识'),name:text(q.name,'酒店全名'),roomType:text(q.roomType,'房型'),checkIn:q.checkIn,checkOut:q.checkOut,totalPrice:money(q.totalPrice),provenance};
 }
+// Store only public product identifiers and the observed amount for explicit manual review.
+const discountLabels=['门店首单','白银贵宾价','黄金贵宾价','铂金贵宾价','钻石贵宾价','黑钻贵宾价'];
+function hotelReviewCandidates(item,t,party){
+ if(t.type!=='hotel'||item.task.url!==t.url||!Array.isArray(item.observations))return [];
+ const candidates=new Map();
+ for(const q of item.observations){
+  if(q?.type!=='hotel'||q.status!=='unverified_observation'||q.priceBasis!=='checkout_payable'||q.provider!=='携程'||q.currency!=='CNY')continue;
+  if(q.city!==t.city||q.checkIn!==t.checkIn||q.checkOut!==t.checkOut||q.evidence?.extraFees===true||q.displayedPrice!==q.totalPrice)continue;
+  if(!/^\d{1,24}$/.test(q.hotel)||['adults','children','rooms'].some(k=>q.party?.[k]!==party[k]))continue;
+  try{
+   validateHotelCheckout(q,t,party,new URL(q.sourceUrl));
+   const name=text(q.name,'酒店名称'),roomType=text(q.roomType,'房型');
+   const capturedAt=new Date(q.capturedAt).toISOString();
+   const accountDiscounts=discountLabels.filter(label=>Array.isArray(q.evidence.accountDiscounts)&&q.evidence.accountDiscounts.includes(label));
+   const row={city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts};
+   candidates.set(JSON.stringify([row.hotel,roomType,row.totalPrice,accountDiscounts]),row);
+   if(candidates.size===6)break;
+  }catch{continue;}
+ }
+ return [...candidates.values()];
+}
+function sameStay(q,t){return t.type==='hotel'&&q.city===t.city&&q.checkIn===t.checkIn&&q.checkOut===t.checkOut;}
 function matchesTask(q,t){
  if(q.provenance?.userConfirmed!==true && q.provenance?.verification!=='structural_fields_only')return false;
  if(t.type==='flight')return q.from===t.from && q.to===t.to && q.departure?.slice(0,10)===t.date && q.arrival?.slice(0,10)===t.date && q.number && q.airline;
@@ -59,9 +86,11 @@ function ingest(request,results,previous){
   const checked=rows.find(q=>q.provenance.verification==='structural_fields_only');
   if(checked)bases[type]=checked.provenance.basis;
  }
+ const reviewCandidates=retry?(previous.hotelCheckoutCandidates||[]).filter(q=>!request.retryTasks.some(t=>sameStay(q,t))):[];
  const ids=new Set([...flights,...hotelStays].map(q=>q.id));let nextId=ids.size+1;
  for(const item of results||[]){
   const t=item?.task&&expected.get(key(item.task));if(!t){issues.push('忽略不属于本次查询的记录');continue;}
+  reviewCandidates.push(...hotelReviewCandidates(item,t,party));
   const quotes=Array.isArray(item.quotes)?item.quotes:[];
   if(!quotes.length){issues.push(label(t)+'：'+(typeof item.message==='string'?item.message:'尚无完整报价'));continue;}
   for(const q of quotes){try{
@@ -71,12 +100,13 @@ function ingest(request,results,previous){
    ids.add(normalized.id);(t.type==='flight'?flights:hotelStays).push(normalized);
   }catch(e){issues.push(label(t)+'：'+e.message);}}
  }
- const missing=missingTasks(request.tasks,{flights,hotelStays}).map(label);
+ const outstanding=missingTasks(request.tasks,{flights,hotelStays}),missing=outstanding.map(label);
  const previousNames=new Map((previous?.cities||[]).map(c=>[c.id,c.name]));
  const keep=new Set(request.cities.filter(c=>previousNames.get(c.id)===c.name).map(c=>c.id));
  const activities=previous?.mode==='imported'?(previous.activities||[]).filter(a=>keep.has(a.city)).map(a=>({...a})):[];
  const timestamps=[...flights,...hotelStays].map(x=>x.provenance.capturedAt).sort((a,b)=>Date.parse(a)-Date.parse(b));
  const snapshot={schema:1,mode:'imported',automatic:true,source:'携程页面采集（仅字段校验，未核实库存）',capturedAt:timestamps.at(-1)||new Date().toISOString(),currency:'CNY',timezone:'Asia/Shanghai',cities:request.cities.map(c=>({...c})),flights,hotels:[],hotelStays,activities};
+ snapshot.hotelCheckoutCandidates=outstanding.flatMap(t=>reviewCandidates.filter(q=>sameStay(q,t)).slice(0,6));
  if([...flights,...hotelStays].some(q=>q.provenance.userConfirmed)){
   snapshot.manual=true;
   snapshot.source='携程页面采集与人工补录（未核实库存）';

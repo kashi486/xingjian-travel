@@ -102,7 +102,10 @@
     return TravelQuoteIngest.missingTasks(gate.tasks, snapshot);
   };
   const taskName = t => t.type === 'flight' ? `${t.fromName} → ${t.toName} 航班 · ${t.date}` : `${t.cityName} 酒店 · ${t.checkIn} 至 ${t.checkOut}`;
-  function fillMissing(t) {
+  let pendingCheckout = null;
+  function fillMissing(t, checkout = null) {
+    if (!missingTasks().some(task => task.url === t.url)) return;
+    pendingCheckout = checkout ? { gate:autoQuoteGate, task:t, checkout } : null;
     showTab('manual');
     quoteOptions();
     const set = (id, value) => { const el = byId(id); if (el) el.value = value; };
@@ -115,7 +118,15 @@
       set('qConnections', '0');
     } else {
       set('qCity', t.city); set('qCheckIn', t.checkIn); set('qCheckOut', t.checkOut);
-      for (const id of ['qHotelName', 'qRoomType']) set(id, '');
+      set('qHotelName', checkout?.name || ''); set('qRoomType', checkout?.roomType || '');
+      if (checkout) {
+        set('qPrice',checkout.totalPrice);
+        set('qRaw','');
+        const detail = new URL('https://hotels.ctrip.com/hotels/detail/');
+        for (const [k,v] of Object.entries({cityId:t.cityId,hotelId:checkout.hotel,checkIn:t.checkIn,checkOut:t.checkOut,adult:1,children:0,crn:1})) detail.searchParams.set(k,v);
+        set('qUrl',detail.href);
+        set('qTime',qNow());
+      }
     }
     // 补录说明放在录入表上方，和光标所在位置在同一屏。
     let msg = byId('fillGuide');
@@ -127,11 +138,16 @@
     msg.hidden = false;
     byId('qMessage').textContent = '';
     msg.replaceChildren();
-    msg.append(`正在补录：${taskName(t)}。`, document.createElement('br'),
+    if (checkout) {
+      const discounts = checkout.accountDiscounts?.length ? '页面列有' + checkout.accountDiscounts.join('、') + '。' : '';
+      const observedAt = new Date(checkout.capturedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'});
+      msg.append(`正在核对：${checkout.name} · ${checkout.roomType}，整段在线支付 ¥${checkout.totalPrice}（${observedAt} 采集）。`,document.createElement('br'),
+        discounts + '请在酒店页核实当前价格、税费、到店另付费用和本人可用的优惠。将含税的实际全程总额填入下方，核对后勾选并保存。');
+    } else msg.append(`正在补录：${taskName(t)}。`, document.createElement('br'),
       t.type === 'flight' ? '打开下面的携程查询页，挑一个当天到达的航班，照录起飞/到达时间、航班号、航空公司和含税总价。'
                           : '打开下面的携程查询页，挑一家酒店，照录酒店全名和这几晚的含税总价。');
     const link = document.createElement('a');
-    link.href = t.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = '打开携程查询页 ↗';
+    link.href = checkout ? byId('qUrl').value : t.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = checkout ? '打开这家酒店核对 ↗' : '打开携程查询页 ↗';
     msg.append(document.createElement('br'), link);
     const first = byId(t.type === 'flight' ? 'qDeparture' : 'qHotelName');
     first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true });
@@ -153,8 +169,28 @@
       b.type = 'button'; b.textContent = '补录 · ' + taskName(t);
       b.addEventListener('click', () => fillMissing(t));
       missingBox.append(b);
+      if (t.type === 'hotel') for (const row of snapshot.hotelCheckoutCandidates || []) {
+        if (row.city !== t.city || row.checkIn !== t.checkIn || row.checkOut !== t.checkOut) continue;
+        const review = document.createElement('button');
+        review.type = 'button'; review.textContent = `核对这笔结算价 · ${row.name} · ${row.roomType} · ¥${row.totalPrice}`;
+        review.addEventListener('click', () => fillMissing(t,row));
+        missingBox.append(review);
+      }
     }
   }
+  // A saved trip is restored only when the user chooses to replace the current settings.
+  try {
+    const saved = JSON.parse(localStorage.getItem(quoteKey) || 'null')?.snapshot;
+    if (saved?.automatic && !saved.automaticReady && saved.automaticTasks?.length) {
+      const resume = document.createElement('button');
+      resume.type = 'button'; resume.textContent = '继续上次未完成的行程';
+      missingBox.before(resume); resume.addEventListener('click', () => byId('qRestore').click());
+      byId('qRestore').addEventListener('click', () => {
+        if (snapshot.automatic && snapshot.automaticSignature === saved.automaticSignature) resume.remove();
+      });
+      byId('extQuery').addEventListener('click', () => resume.remove());
+    }
+  } catch { /* Manual restore displays its validation error if the saved data is invalid. */ }
   byId('qRestore').addEventListener('click', renderMissing);
   new MutationObserver(renderMissing).observe(byId('status'), { childList: true, characterData: true, subtree: true });
   function refreshEditedQuotes(afterSave) {
@@ -179,8 +215,18 @@
     }
     renderMissing();
   }
+  byId('qSave').addEventListener('click', e => {
+    if (!pendingCheckout) return;
+    const {gate,task:t,checkout} = pendingCheckout;
+    if (gate === autoQuoteGate && gate.signature === extSignature() && gate.state === 'incomplete' &&
+        snapshot.hotelCheckoutCandidates?.includes(checkout) && byId('qType').value === 'hotel' &&
+        byId('qCity').value === t.city && byId('qCheckIn').value === t.checkIn && byId('qCheckOut').value === t.checkOut) return;
+    e.stopImmediatePropagation(); byId('qConfirmed').checked = false;
+    byId('qMessage').textContent = '行程、日期或报价已变化，请重新查询或重新选择本次要核对的报价。';
+  },true);
   byId('qSave')?.addEventListener('click', () => {
     if (!/已保存/.test(byId('qMessage').textContent)) return;
+    pendingCheckout = null;
     if (byId('fillGuide')) byId('fillGuide').hidden = true;
     refreshEditedQuotes(true);
   });
