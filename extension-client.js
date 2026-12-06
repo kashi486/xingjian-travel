@@ -20,17 +20,22 @@ function assertAutoQuotes(){
  if(autoQuoteGate.signature!==extSignature())throw Error('城市或日期已变化，请重新查询后生成行程，不能继续使用上一批报价。');
 }
 function extCodes(){try{const {tasks}=extPlan();$('extPlan').innerHTML=tasks.map(t=>`<div class="query-task">${t.type==='flight'?`机票 · ${esc(t.fromName)} → ${esc(t.toName)}<small>乘机日期：${esc(t.date)}</small>`:`酒店 · ${esc(t.cityName)}<small>入住 ${esc(t.checkIn)} · 退房 ${esc(t.checkOut)}</small>`}<a href="${esc(t.url)}" target="_blank" rel="noopener">打开此查询页</a></div>`).join('');$('extQuery').disabled=extBusy;}catch(e){$('extPlan').innerHTML=`<p class="query-error">${esc(e.message)}</p>`;$('extQuery').disabled=true;}}
-function extCall(action,tasks){const id=crypto.randomUUID();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{extPending.delete(id);reject(Error(action==='PING'?'未检测到扩展。请安装或更新后刷新本页，使用 Chrome 或 Edge。':'查询响应超时，请取消并重试。'));},action==='PING'?2500:Math.max(240000,(tasks?.length||24)*150000));extPending.set(id,{resolve,reject,timer});window.postMessage({channel:'xingjian-query-v1',id,action,tasks},location.origin);});}
+function extCall(action,tasks){const id=crypto.randomUUID();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{extPending.delete(id);reject(Error(action==='PING'?'未检测到扩展。请安装或更新后刷新本页，使用 Chrome 或 Edge。':'查询响应超时，请取消并重试。'));},action==='PING'?2500:action==='WAKE_COMPANION'?8000:Math.max(240000,(tasks?.length||24)*150000));extPending.set(id,{resolve,reject,timer});window.postMessage({channel:'xingjian-query-v1',id,action,tasks},location.origin);});}
 window.addEventListener('message',e=>{if(e.source!==window||e.origin!==location.origin)return;const m=e.data;if(m?.channel==='xingjian-progress-v1'){$('extStatus').textContent=`${m.index+1}/${m.total} · ${m.message}`;return;}if(m?.channel!=='xingjian-result-v1'||!extPending.has(m.id))return;const p=extPending.get(m.id);clearTimeout(p.timer);extPending.delete(m.id);p.resolve(m.result);});
 async function extResult(r,context=autoQuoteGate){
  if(r.status==='connected'){showExtensionVersion(r.version);$('extStatus').textContent=`扩展已连接（${r.version}）。完整报价可自动导入，产品费用自动采集仍在在线联调；不能保证每个页面均能读取。`;return;}
- if(r.results){showReadback(r.results);extObservations=r.results;$('extExport').disabled=!r.results.length;}
- const paused=['login_required','verification_required','page_changed'].includes(r.status);$('extResume').disabled=!paused;
- if(!context||context!==autoQuoteGate){$('extStatus').textContent='当前设置或数据源已改变，忽略旧查询；需要时请重新查询。';return;}
+ if(!context||context!==autoQuoteGate)return;
  if(context.state==='cancelled'){$('extStatus').textContent='已取消查询，忽略后续返回的数据。';return;}
- if(paused){context.state='paused';$('extStatus').textContent=r.message||'请完成携程登录或验证后继续。';return;}
- if(r.status!=='completed'){context.state='failed';$('extStatus').textContent=r.message||'查询未完成，没有导入新报价。';$('run').disabled=false;return;}
  if(context.signature!==extSignature()){context.state='stale';$('extStatus').textContent='查询期间城市或日期已变化，未采用旧结果，请重新查询。';$('run').disabled=false;return;}
+ const paused=['login_required','verification_required','page_changed'].includes(r.status);$('extResume').disabled=!paused;
+ if(r.results){
+  const expectedUrls=new Set((context.retryTasks||context.tasks).map(t=>t.url));
+  const byUrl=new Map(extObservations.map(item=>[item.task.url,item]));
+  for(const item of r.results)if(expectedUrls.has(item?.task?.url))byUrl.set(item.task.url,item);
+  extObservations=[...byUrl.values()];showReadback(extObservations);$('extExport').disabled=!extObservations.length;
+ }
+ if(paused){context.state='paused';$('extStatus').textContent=r.message||'请完成携程登录或验证后继续。';return;}
+ if(r.status!=='completed'){context.state=context.retryTasks?'incomplete':'failed';$('status').textContent=$('extStatus').textContent=r.message||'查询未完成，没有导入新报价。';$('run').disabled=false;return;}
  const report=TravelQuoteIngest.ingest(context,r.results,snapshot);TravelGA.validate(report.snapshot);
  context.state=report.ready?'ready':'incomplete';context.missing=report.missing;
  if(typeof rememberPricing==='function')rememberPricing(snapshot);
@@ -40,6 +45,9 @@ async function extResult(r,context=autoQuoteGate){
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
  const counts=`已导入 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`;
  if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;$('status').className='error';$('status').textContent=message;return;}
+ await runCollectedQuotes(counts,saveWarning);
+}
+async function runCollectedQuotes(counts,saveWarning=''){
  const choice=$('priceSource').value;
  const sources=choice==='auto' && typeof inspectPricing==='function'?inspectPricing():null;
  if(choice==='estimate'||choice==='snapshot'||(sources && (sources.batches.length || sources.base?.mode==='imported'))){
@@ -54,17 +62,45 @@ $('extQuery').onclick=async()=>{
  if(extBusy||busy)return;
  if(autoQuoteGate?.state==='paused'){$('extStatus').textContent='已有暂停的查询，请先点击“继续”或“取消查询”。';return;}
  let context;try{
-  const {tasks}=extPlan();context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature:extSignature(),state:'pending'};autoQuoteGate=context;
+  const {tasks}=extPlan(),signature=extSignature();
+  const retry=snapshot.automatic && !snapshot.automaticReady && snapshot.automaticSignature===signature;
+  context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature,state:'pending'};
+  if(retry)context.retryTasks=TravelQuoteIngest.missingTasks(tasks,snapshot);
+  else{extObservations=[];showReadback([]);$('extExport').disabled=true;}
+  autoQuoteGate=context;
   invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在采集 · 暂停演示计算';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
   const ping=await extCall('PING');if(ping.status!=='connected'||!['compatible','newer','updateAvailable'].includes(ExtensionCompatibility.state(ping.version,{minimum:'0.4.0',latest:'0.4.0'})))throw Error('请先安装 v0.4 或更新版本、重新加载扩展并刷新网页。');
-  await extResult(await extCall('QUERY',tasks),context);
- }catch(e){if(context===autoQuoteGate){context.state='failed';$('run').disabled=false;$('modeBadge').textContent='未取得完整查询报价';$('status').className='error';$('status').textContent='没有取得页面报价：'+e.message+'\n想先体验，可在第 2 步选“示例价格”并点“恢复示例数据”；或改用“手动录入”。';}$('extStatus').textContent=e.message;}
+  if(context!==autoQuoteGate || context.state==='cancelled')return;
+  const requested=context.retryTasks||tasks;
+  await extResult(requested.length?await extCall('QUERY',requested):{status:'completed',results:[]},context);
+ }catch(e){if(context && context===autoQuoteGate && context.state!=='cancelled'){context.state=context.retryTasks?'incomplete':'failed';$('run').disabled=false;$('modeBadge').textContent='未取得完整查询报价';$('status').className='error';$('status').textContent='没有取得页面报价：'+e.message+'\n想先体验，可在第 2 步选“示例价格”并点“恢复示例数据”；或改用“手动录入”。';}$('extStatus').textContent=e.message;}
  finally{extBusy=false;extCodes();}
 };
-$('extResume').onclick=async()=>{if(extBusy||busy)return;const context=autoQuoteGate;extBusy=true;$('extResume').disabled=true;try{if(context)context.state='pending';await extResult(await extCall('RESUME'),context);}catch(e){if(context===autoQuoteGate&&context)context.state='failed';$('run').disabled=false;$('extStatus').textContent=e.message;}finally{extBusy=false;extCodes();}};
-$('extCancel').onclick=async()=>{if(busy)return;const context=autoQuoteGate;if(context)context.state='cancelled';$('run').disabled=false;try{await extCall('CANCEL');$('extStatus').textContent='已取消查询，没有使用演示价格替代。';$('extResume').disabled=true;}catch(e){$('extStatus').textContent=e.message;}};
+$('extResume').onclick=async()=>{if(extBusy||busy)return;const context=autoQuoteGate;extBusy=true;$('extResume').disabled=true;try{if(context)context.state='pending';await extResult(await extCall('RESUME'),context);}catch(e){if(context===autoQuoteGate&&context)context.state=context.retryTasks?'incomplete':'failed';$('run').disabled=false;$('extStatus').textContent=e.message;}finally{extBusy=false;extCodes();}};
+$('extCancel').onclick=async()=>{
+ if(busy)return;
+ const context=autoQuoteGate;
+ if(context && ['pending','paused'].includes(context.state)){
+  context.state='cancelled';
+  if(context.retryTasks && snapshot.automaticSignature===context.signature)autoQuoteGate=gateFromSnapshot();
+ }
+ $('run').disabled=false;
+ try{
+  await extCall('CANCEL');
+  $('extStatus').textContent=$('status').textContent='已取消查询。此前保存的报价仍可使用。';
+  $('extResume').disabled=true;
+ }catch(e){$('extStatus').textContent=e.message;}
+};
 $('extExport').onclick=()=>download('ctrip-query-records.json',{capturedAt:new Date().toISOString(),status:'query_records_not_inventory_verification',results:extObservations});
-const extBaseSetup=setup;setup=function(){if(typeof resetPricingSelection==='function')resetPricingSelection(snapshot);autoQuoteGate=snapshot.automatic?{state:snapshot.automaticReady?'ready':'incomplete',signature:snapshot.automaticSignature,tasks:snapshot.automaticTasks,missing:snapshot.automaticMissing}:null;extBaseSetup();$('run').disabled=false;extCodes();};
+function gateFromSnapshot(){
+ if(!snapshot.automatic)return null;
+ return {state:snapshot.automaticReady?'ready':'incomplete',signature:snapshot.automaticSignature,tasks:snapshot.automaticTasks,missing:snapshot.automaticMissing};
+}
+const extBaseSetup=setup;setup=function(){
+ if(typeof resetPricingSelection==='function')resetPricingSelection(snapshot);
+ autoQuoteGate=gateFromSnapshot();extObservations=[];showReadback([]);$('extExport').disabled=true;
+ extBaseSetup();$('run').disabled=false;extCodes();
+};
 window.addEventListener('travel-config-change',()=>{if(!extBusy)extCodes();});
 for(const target of [document.querySelector('aside'),$('demo'),$('import'),$('qRestore')])target.addEventListener('change',()=>{if(!extBusy)extCodes();});
 for(const target of [$('addCity'),$('cityRules'),$('demo'),$('qRestore')])target.addEventListener('click',()=>{if(!extBusy)extCodes();});extCodes();
@@ -88,10 +124,26 @@ async function showExtensionVersion(installed){
  } catch {extensionBanner.dataset.state='unknown';extensionBanner.textContent='无法读取插件版本要求，请刷新重试。';}
 }
 let handshakeSequence=0;
+const companionStatus=document.createElement('div');
+companionStatus.id='companionStatus';companionStatus.className='hint';companionStatus.setAttribute('role','status');
+extensionBanner.after(companionStatus);
 async function handshakeExtension(){
  const sequence=++handshakeSequence;
- try{const reply=await extCall('PING');if(sequence!==handshakeSequence)return;await showExtensionVersion(reply.status==='connected'?reply.version:null);}
- catch{if(sequence===handshakeSequence)await showExtensionVersion(null);}
+ let reply;
+ try{reply=await extCall('PING');}catch{}
+ if(sequence!==handshakeSequence)return;
+ await showExtensionVersion(reply?.status==='connected'?reply.version:null);
+ if(sequence!==handshakeSequence)return;
+ if(!reply?.localWake){
+  companionStatus.textContent=reply?.status==='connected'?'本机识别自动启动需要 0.8.1 或更新的本机版扩展。':'本机识别需要先连接行间的本机版扩展。';
+  return;
+ }
+ companionStatus.textContent='正在唤起本机识别服务…';
+ let state;
+ try{state=(await extCall('WAKE_COMPANION')).status;}catch{state='offline';}
+ if(sequence!==handshakeSequence)return;
+ const messages={ready:'本机识别服务已就绪。',permission_needed:'打开行间扩展 → 账号与本机配对 → 允许行间打开时连接本机服务，再刷新此页。',offline:'未连接到本机识别服务。在 Mac 上首次使用请下载本机识别服务，运行「安装按需启动.command」后刷新。'};
+ companionStatus.textContent=messages[state]||messages.offline;
 }
 window.addEventListener('message',e=>{
  if(e.source===window && e.origin===location.origin && e.data?.channel==='xingjian-bridge-ready')handshakeExtension();

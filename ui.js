@@ -98,8 +98,8 @@
   const missingBox = byId('missingQuotes');
   const missingTasks = () => {
     const gate = typeof autoQuoteGate === 'object' ? autoQuoteGate : null;
-    if (!gate || gate.state !== 'incomplete' || !gate.tasks?.length || typeof TravelQuoteIngest !== 'object') return [];
-    return gate.tasks.filter(t => TravelQuoteIngest.missingFromSnapshot([t], snapshot).length);
+    if (!gate || gate.state !== 'incomplete' || !gate.tasks?.length || gate.signature !== extSignature()) return [];
+    return TravelQuoteIngest.missingTasks(gate.tasks, snapshot);
   };
   const taskName = t => t.type === 'flight' ? `${t.fromName} → ${t.toName} 航班 · ${t.date}` : `${t.cityName} 酒店 · ${t.checkIn} 至 ${t.checkOut}`;
   function fillMissing(t) {
@@ -142,8 +142,12 @@
     missingBox.replaceChildren();
     if (!tasks.length) return;
     const head = document.createElement('p');
-    head.innerHTML = `<b>还缺 ${tasks.length} 项报价。</b>可以在“手动录入”里把它们补上，补齐后就能生成；也可以重新点“查询并读取页面价格”。`;
-    missingBox.append(head);
+    head.textContent = `还缺 ${tasks.length} 项报价。可以用扩展重试，也可以点下面的航班或酒店补录。`;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = `重试缺少的 ${tasks.length} 项报价`;
+    retry.addEventListener('click', () => { showTab('ext'); byId('extQuery').click(); });
+    missingBox.append(head, retry);
     for (const t of tasks) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = '补录 · ' + taskName(t);
@@ -151,14 +155,38 @@
       missingBox.append(b);
     }
   }
+  byId('qRestore').addEventListener('click', renderMissing);
   new MutationObserver(renderMissing).observe(byId('status'), { childList: true, characterData: true, subtree: true });
-  byId('qSave')?.addEventListener('click', () => setTimeout(() => {
+  function refreshEditedQuotes(afterSave) {
+    const gate = autoQuoteGate;
+    if (!snapshot.automatic || !gate?.tasks?.length || !['ready','incomplete'].includes(gate.state) ||
+        gate.signature !== extSignature() || gate.signature !== snapshot.automaticSignature) return;
+    const wasIncomplete = gate.state === 'incomplete';
+    gate.missing = TravelQuoteIngest.missingFromSnapshot(gate.tasks,snapshot);
+    snapshot.automaticMissing = gate.missing;
+    snapshot.automaticReady = !gate.missing.length;
+    gate.state = snapshot.automaticReady ? 'ready' : 'incomplete';
+    manualBadge();
+    let warning = '';
+    try { writeLocal(); } catch (error) { warning = error.message; }
+    if (wasIncomplete && snapshot.automaticReady && afterSave) {
+      byId('status').className = '';
+      byId('status').textContent = '缺少的报价都补齐了。';
+      runCollectedQuotes('缺少的报价都补齐了。', warning).catch(error => { byId('status').textContent = error.message; });
+    } else if (!snapshot.automaticReady) {
+      const message = '还缺 ' + gate.missing.length + ' 项报价：' + gate.missing.join('；') + '。' + warning;
+      byId('status').textContent = byId('extStatus').textContent = message;
+    }
     renderMissing();
-    if (/已保存/.test(byId('qMessage').textContent) && byId('fillGuide')) byId('fillGuide').hidden = true;
-    const gateDone = typeof autoQuoteGate === 'object' && autoQuoteGate?.state === 'incomplete' && !missingTasks().length;
-    if (gateDone) { const st = byId('status'); st.className = ''; st.textContent = '缺少的报价都补齐了，可以点“生成参考行程”了。'; }
-  }));
-  byId('qList')?.addEventListener('click', () => setTimeout(renderMissing));
+  }
+  byId('qSave')?.addEventListener('click', () => {
+    if (!/已保存/.test(byId('qMessage').textContent)) return;
+    if (byId('fillGuide')) byId('fillGuide').hidden = true;
+    refreshEditedQuotes(true);
+  });
+  byId('qList')?.addEventListener('click', e => {
+    if (e.target.closest('[data-delete-quote]')) refreshEditedQuotes(false);
+  });
   renderMissing();
 
   // 8. 顶部步骤导航高亮当前所在步骤。

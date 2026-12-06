@@ -39,10 +39,27 @@ function normalize(q,t,party){
  if(q.city!==t.city||day(q.checkIn)!==t.checkIn||day(q.checkOut)!==t.checkOut)throw Error('酒店城市或入住退房日期不匹配');
  return {city:t.city,hotel:text(q.hotel,'酒店标识'),name:text(q.name,'酒店全名'),roomType:text(q.roomType,'房型'),checkIn:q.checkIn,checkOut:q.checkOut,totalPrice:money(q.totalPrice),provenance};
 }
+function matchesTask(q,t){
+ if(q.provenance?.userConfirmed!==true && q.provenance?.verification!=='structural_fields_only')return false;
+ if(t.type==='flight')return q.from===t.from && q.to===t.to && q.departure?.slice(0,10)===t.date && q.arrival?.slice(0,10)===t.date && q.number && q.airline;
+ return q.city===t.city && q.checkIn===t.checkIn && q.checkOut===t.checkOut && q.name;
+}
+function missingTasks(tasks,snapshot){
+ return (tasks||[]).filter(t=>!(t.type==='flight'?snapshot.flights:snapshot.hotelStays||[]).some(q=>matchesTask(q,t)));
+}
 function ingest(request,results,previous){
  if(!request?.tasks?.length||!request.cities?.length)throw Error('查询上下文缺失，请重新查询');
  const party=request.party||{adults:1,children:0,rooms:1};
- const expected=new Map(request.tasks.map(t=>[key(t),t])),covered=new Set(),flights=[],hotelStays=[],seen=new Set(),issues=[],bases={};
+ const retry=Array.isArray(request.retryTasks);
+ if(retry && (!request.signature || !previous?.automatic || previous.automaticSignature!==request.signature))throw Error('报价不属于当前行程，请重新查询');
+ const retained=(rows,type)=>retry?(rows||[]).filter(q=>request.tasks.some(t=>t.type===type && matchesTask(q,t))):[];
+ const flights=retained(previous?.flights,'flight'),hotelStays=retained(previous?.hotelStays,'hotel');
+ const expected=new Map((retry?request.retryTasks:request.tasks).map(t=>[key(t),t])),seen=new Set(),issues=[],bases={};
+ for(const [type,rows] of [['flight',flights],['hotel',hotelStays]]){
+  const checked=rows.find(q=>q.provenance.verification==='structural_fields_only');
+  if(checked)bases[type]=checked.provenance.basis;
+ }
+ const ids=new Set([...flights,...hotelStays].map(q=>q.id));let nextId=ids.size+1;
  for(const item of results||[]){
   const t=item?.task&&expected.get(key(item.task));if(!t){issues.push('忽略不属于本次查询的记录');continue;}
   const quotes=Array.isArray(item.quotes)?item.quotes:[];
@@ -50,20 +67,24 @@ function ingest(request,results,previous){
   for(const q of quotes){try{
    const normalized=normalize(q,t,party);if(bases[t.type]&&bases[t.type]!==normalized.provenance.basis)throw Error('同类报价口径不一致');
    const identity=JSON.stringify([key(t),normalized]);if(seen.has(identity))continue;seen.add(identity);bases[t.type]=normalized.provenance.basis;
-   normalized.id='collected-'+t.type+'-'+(flights.length+hotelStays.length+1);(t.type==='flight'?flights:hotelStays).push(normalized);covered.add(key(t));
+   do{normalized.id='collected-'+t.type+'-'+nextId++;}while(ids.has(normalized.id));
+   ids.add(normalized.id);(t.type==='flight'?flights:hotelStays).push(normalized);
   }catch(e){issues.push(label(t)+'：'+e.message);}}
  }
- const missing=request.tasks.filter(t=>!covered.has(key(t))).map(label);
+ const missing=missingTasks(request.tasks,{flights,hotelStays}).map(label);
  const previousNames=new Map((previous?.cities||[]).map(c=>[c.id,c.name]));
  const keep=new Set(request.cities.filter(c=>previousNames.get(c.id)===c.name).map(c=>c.id));
  const activities=previous?.mode==='imported'?(previous.activities||[]).filter(a=>keep.has(a.city)).map(a=>({...a})):[];
  const timestamps=[...flights,...hotelStays].map(x=>x.provenance.capturedAt).sort((a,b)=>Date.parse(a)-Date.parse(b));
  const snapshot={schema:1,mode:'imported',automatic:true,source:'携程页面采集（仅字段校验，未核实库存）',capturedAt:timestamps.at(-1)||new Date().toISOString(),currency:'CNY',timezone:'Asia/Shanghai',cities:request.cities.map(c=>({...c})),flights,hotels:[],hotelStays,activities};
+ if([...flights,...hotelStays].some(q=>q.provenance.userConfirmed)){
+  snapshot.manual=true;
+  snapshot.source='携程页面采集与人工补录（未核实库存）';
+ }
  return {ready:missing.length===0,missing,issues,snapshot,counts:{flights:flights.length,hotels:hotelStays.length}};
 }
 function missingFromSnapshot(tasks,snapshot){
- const known=q=>q.provenance?.userConfirmed===true||q.provenance?.verification==='structural_fields_only';
- return (tasks||[]).filter(t=>t.type==='flight'?!snapshot.flights.some(f=>known(f)&&f.from===t.from&&f.to===t.to&&f.departure.slice(0,10)===t.date&&f.arrival.slice(0,10)===t.date&&f.number&&f.airline):!(snapshot.hotelStays||[]).some(h=>known(h)&&h.city===t.city&&h.checkIn===t.checkIn&&h.checkOut===t.checkOut&&h.name)).map(label);
+ return missingTasks(tasks,snapshot).map(label);
 }
-const api={ingest,missingFromSnapshot};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+const api={ingest,missingTasks,missingFromSnapshot};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);
