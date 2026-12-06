@@ -138,9 +138,10 @@ function screenshotEstimate(tasks,cities,batches,activities=[]) {
 function resolvePriceSource(choice,{screens,imported,automatic}) {
   if (choice==='automatic' && !automatic) throw Error('尚无可用的自动报价，请先查询。');
   if (choice!=='auto') return choice;
-  if (Number(screens)+Number(imported)+Number(automatic)>1) throw Error('有多种报价来源，请在“行程价格来源”中明确选择后重新生成。');
+  if (automatic) return 'automatic';
+  if (screens && imported) throw Error('有多种报价来源，请在“行程价格来源”中明确选择后重新生成。');
   if (screens) return 'estimate';
-  return automatic?'automatic':'snapshot';
+  return 'snapshot';
 }
 if (typeof module==='object' && module.exports) module.exports={screenshotEstimate,screenshotReport,resolvePriceSource};
 
@@ -172,7 +173,42 @@ function inspectPricing() {
   const automatic=snapshot.automatic?snapshot:savedAutomaticPricing;
   return {batches,report,base,automatic,planError};
 }
+function priceAvailability(context) {
+  const {automatic,batches,report,planError}=context;
+  const screenshotReason=!batches.length?'尚未提交本行程的截图报价。':
+    planError || (report.missing.length?'缺少有效截图：'+report.missing.join('、'):'');
+  let strictReason='', referenceReady=false;
+  if(autoQuoteGate && !['ready','incomplete'].includes(autoQuoteGate.state)){
+    strictReason='查询尚未完成，请先完成查询。';
+  }else if(!automatic){
+    strictReason='尚未采集本行程的完整含税报价。';
+  }else if(automatic.automaticSignature!==extSignature()){
+    strictReason='行程或日期已变化，请重新查询。';
+  }else if(!automatic.automaticReady){
+    const tasks=automatic.automaticTasks||[];
+    const missing=TravelQuoteIngest.missingFromSnapshot(tasks,automatic);
+    strictReason='缺少完整含税报价：'+(missing.join('、')||'请重新查询');
+    referenceReady=automatic===snapshot && autoQuoteGate?.state==='incomplete' && missing.length>0 &&
+      !TravelQuoteIngest.missingReferenceTasks(tasks,automatic).length;
+  }
+  return {screenshotReason,strictReason,referenceReady};
+}
+function refreshPriceOptions(context){
+  const select=$('priceSource'), note=$('priceAvailability');
+  if(!select || !note)return;
+  const {screenshotReason,strictReason}=priceAvailability(context);
+  const reasons=[];
+  for(const [value,reason] of [['estimate',screenshotReason],['automatic',strictReason]]){
+    const option=select.querySelector('option[value="'+value+'"]');
+    option.disabled=!!reason;
+    if(option.disabled && option.selected)select.value='auto';
+    if(reason)reasons.push(option.textContent+'：'+reason);
+  }
+  note.textContent=reasons.join('\n');
+  note.hidden=!reasons.length;
+}
 function reportPrices(context,state,source='',pricing=null,message='') {
+  if(context)refreshPriceOptions(context);
   const panel=document.getElementById('quoteAudit'),summary=document.getElementById('gaSourceStatus');
   if (!panel || !summary) return;
   const sourceNames={checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
@@ -206,20 +242,30 @@ function reportPrices(context,state,source='',pricing=null,message='') {
 }
 function preparePricingRun(context) {
   const choice=$('priceSource').value;
-  const {base,automatic,batches,report}=context;
-  if (choice==='auto' && autoQuoteGate && !batches.length) assertAutoQuotes();
-  const selected=choice==='checkout' && automatic?.automaticReady?'automatic':choice;
-  const source=resolvePriceSource(selected,{screens:!!batches.length,imported:!!base && base.mode!=='demo',automatic:!!automatic});
+  const {base,automatic,report}=context;
+  const availability=priceAvailability(context);
+  let source=choice;
+  if(choice==='auto'){
+    if(!availability.strictReason)source='automatic';
+    else if(availability.referenceReady)source='checkout';
+    else if(availability.screenshotReason && (autoQuoteGate || automatic)){
+      throw Error(availability.strictReason);
+    }else{
+      source=resolvePriceSource('auto',{screens:context.batches.length>0,
+        imported:base?.mode==='imported' && !automatic,automatic:false});
+    }
+  }else if(choice==='checkout' && !availability.strictReason){
+    source='automatic';
+  }
   let pricing;
   if (source==='estimate') {
-    if (!batches.length) throw Error('尚无机酒截图候选，请先采集当前行程。');
-    if (context.planError) throw Error(context.planError);
-    if (report.missing.length) throw Error('以下查询缺少含明确价格的截图候选：'+report.missing.join('；')+'。请打开对应携程查询页采集。');
+    if(availability.screenshotReason)throw Error(availability.screenshotReason);
     pricing=report.pricing;
   } else if (source==='checkout') {
     if (!automatic || automatic.automaticSignature!==extSignature() || automatic!==snapshot || autoQuoteGate?.state!=='incomplete') throw Error('请先采集当前行程的结算价。');
     pricing=TravelQuoteIngest.checkoutReference(extPlan().tasks,automatic);
   } else if (source==='automatic') {
+    if(availability.strictReason)throw Error(availability.strictReason);
     if (automatic===snapshot && autoQuoteGate) assertAutoQuotes();
     if (!automatic.automaticReady) throw Error('自动报价尚不完整，请补齐：'+(automatic.automaticMissing||[]).join('；'));
     if (automatic.automaticSignature!==extSignature()) throw Error('城市或日期已变化，请重新查询自动报价。');

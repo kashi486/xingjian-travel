@@ -6,7 +6,7 @@ function showReadback(results){
  const records=results.flatMap(r=>r.observations||[]).sort((a,b)=>Number(!!b.evidence?.totalReconciled)-Number(!!a.evidence?.totalReconciled));
  const labels={listed_fare_from:'航班起价',listed_room_from:'酒店起价',nightly_average:'每晚均价',displayed_unspecified:'口径未明确',explicit_total:'页面总价（仍需核对）',checkout_payable:'预订页在线支付全程金额（含税依据另核对）',checkout_total:'所选套餐含税总额'};
  const notes=results.map(r=>r.message).filter(Boolean);
- $('extReadback').innerHTML=(notes.length?'<h3>采集核对结果</h3>'+notes.map(n=>`<p class="hint">${esc(n)}</p>`).join(''):'')+(records.length?'<h3>页面价格与费用明细</h3><p class="hint">仅已通过完整报价检查的记录进入GA；观察记录保留用于核对。所选机票套餐可能包含服务包，费用全部计入，不等于裸票最低价。</p>'+records.slice(0,30).map(q=>{
+ $('extReadback').innerHTML=(notes.length?'<h3>采集核对结果</h3>'+notes.map(n=>`<p class="hint">${esc(n)}</p>`).join(''):'')+(records.length?'<h3>页面价格与费用明细</h3><p class="hint">行程优先使用完整含税报价。某站酒店只有可对账的整段结算价时，自动模式会采用参考价，并在住宿金额旁标出待核对项。所选机票套餐可能包含服务包，费用全部计入，不等于裸票最低价。</p>'+records.slice(0,30).map(q=>{
   const fees=q.evidence?.fees,details=fees?`票价 ¥${fees.adult} ＋ 服务包 ¥${fees.services.reduce((s,x)=>s+x.price,0)} ＋ 机建 ¥${fees.airport} ＋ 燃油税 ¥${fees.fuel}`:'';
   return `<div class="query-task">${esc(q.type==='flight'?[q.airline,q.number].filter(Boolean).join(' '):q.name||'酒店')}<br>${esc(q.roomType||'')} ${esc(q.departureDate||q.departure?.slice(0,10)||q.checkIn||'')} ${esc(q.departureTime||'')}<br>${esc(labels[q.priceBasis]||'口径未明确')}：¥${esc(q.displayedPrice??'未识别')}${details?'<br>'+esc(details):''}</div>`;
  }).join(''):'');
@@ -45,7 +45,7 @@ async function extResult(r,context=autoQuoteGate){
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
  const counts=`已导入 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`;
  if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
-  if(review && $('priceSource').value==='checkout'){
+  if(['checkout','auto'].includes($('priceSource').value) && !TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).length){
    await $('run').onclick();
    if(!result?.plans?.length)$('extStatus').textContent='已尝试按酒店结算参考价计算。'+$('status').textContent+saveWarning;
   }
@@ -60,8 +60,7 @@ window.addEventListener('travel-plan-selected',()=>{
 });
 async function runCollectedQuotes(counts,saveWarning=''){
  const choice=$('priceSource').value;
- const sources=choice==='auto' && typeof inspectPricing==='function'?inspectPricing():null;
- if(choice==='estimate'||choice==='snapshot'||(sources && (sources.batches.length || sources.base?.mode==='imported'))){
+ if(choice==='estimate'||choice==='snapshot'){
   $('extStatus').textContent=counts+' 自动报价已就绪，请选择本次价格来源并点击生成。'+saveWarning;return;
  }
  $('extStatus').textContent=counts+' 正在自动计算行程…'+saveWarning;
@@ -76,7 +75,7 @@ $('extQuery').onclick=async()=>{
   const {tasks}=extPlan(),signature=extSignature();
   const retry=snapshot.automatic && !snapshot.automaticReady && snapshot.automaticSignature===signature;
   context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature,state:'pending'};
-  if(retry)context.retryTasks=$('priceSource').value==='checkout'?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):TravelQuoteIngest.missingTasks(tasks,snapshot);
+  if(retry)context.retryTasks=['auto','checkout'].includes($('priceSource').value)?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):TravelQuoteIngest.missingTasks(tasks,snapshot);
   else{extObservations=[];showReadback([]);$('extExport').disabled=true;}
   autoQuoteGate=context;
   invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在采集 · 暂停演示计算';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
