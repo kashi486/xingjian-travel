@@ -121,7 +121,8 @@
       set('qConnections', '0');
     } else {
       set('qCity', t.city); set('qCheckIn', t.checkIn); set('qCheckOut', t.checkOut);
-      set('qLat','');set('qLon','');set('qHotelName', checkout?.name || ''); set('qRoomType', checkout?.roomType || '');
+      set('qHotelName', checkout?.name || ''); set('qRoomType', checkout?.roomType || '');
+      set('qLat',checkout?.lat??'');set('qLon',checkout?.lon??'');
       if (checkout) {
         set('qPrice',checkout.totalPrice);
         set('qRaw','');

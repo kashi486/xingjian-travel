@@ -25,6 +25,16 @@ const Domestic=(()=>{
   }
   return {lon:round(p.lon),lat:round(p.lat)};
  }
+ // Ctrip labels its mainland hotel points "bd". Convert BD-09 to GCJ-02
+ // before the existing inverse projection. Unknown coordinate systems are rejected.
+ function hotelPoint(p){
+  if(!Number.isFinite(p?.lon)||!Number.isFinite(p.lat))return null;
+  if(!p.crs||p.crs==='WGS84')return Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180?{lat:p.lat,lon:p.lon}:null;
+  if(p.crs!=='BD09'||p.lon<72||p.lon>138||p.lat<0.8||p.lat>56)return null;
+  const x=p.lon-0.0065,y=p.lat-0.006,k=Math.PI*3000/180;
+  const r=Math.hypot(x,y)-0.00002*Math.sin(y*k),a=Math.atan2(y,x)-0.000003*Math.cos(x*k);
+  return unproject({lon:r*Math.cos(a),lat:r*Math.sin(a)});
+ }
  function locationOf(value){
   if(typeof value!=='string'||!/^\d+(\.\d+)?,\d+(\.\d+)?$/.test(value))return null;
   const [lon,lat]=value.split(',').map(Number);
@@ -87,6 +97,6 @@ const Domestic=(()=>{
   }
   return hits;
  }
- return {enabled,key,request,places,detail,center,project,unproject};
+ return {hotelPoint,enabled,key,request,places,detail,center,project,unproject};
 })();
 if(typeof module==='object'&&module.exports)module.exports=Domestic;

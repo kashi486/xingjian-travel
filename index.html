@@ -147,6 +147,7 @@
         <div class="title selection"><strong id="visitCount" aria-live="polite">尚未选择景点</strong><button type="button" id="addVisit">＋ 手动添加</button></div>
         <div id="visitRows"></div>
         <p class="tip">选点后自动查询开放时间。按周或季节变化的景点先显示到达日时段，生成后显示实际游览日时段。待核实的地点仅按行程空档暂排，可取消自动查询后手填。节假日及临时调整以景区公告为准。每天最多排 5 处。</p>
+        <p class="tip">选景点后自动匹配酒店位置。在线生成时若缺少坐标，会查询携程酒店编号或向地图服务发送城市和酒店名称。</p>
         <label>市内通勤<select id="routingMode">
           <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 高德</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
         </select></label>
@@ -192,8 +193,8 @@
       <section class="step card" id="step3" aria-labelledby="step3Title">
         <header class="step-head"><span class="num">4</span><div><h2 id="step3Title">生成参考行程</h2><p>选好景点后，系统会先查路线，再比较机票和酒店。</p></div></header>
         <details id="geoEditor" hidden>
-          <summary>补充酒店位置（选景点后需要）</summary>
-          <p class="tip">按酒店名在线搜索或填写 WGS84 纬度和经度，仅用于本次页面计算。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
+          <summary>核对或补充酒店位置</summary>
+          <p class="tip">选景点后，生成时优先使用携程酒店坐标。缺少位置时，在线模式会向地图服务查询城市和酒店名。无法唯一匹配时，请修改关键词搜索或填写 WGS84 经纬度。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
           <div id="geoRows"></div>
         </details>
         <div class="run-row">
@@ -226,6 +227,7 @@
         <section class="card">
           <div class="title"><h3>可选方案</h3><button id="download" type="button" disabled>导出所选方案</button></div>
           <p class="tip" id="qualityNote" role="status">点击方案查看详情。标签仅比较本次返回的候选。</p>
+          <button type="button" id="fixHotelLocation" hidden>核对酒店位置</button>
           <div id="shortcuts" aria-label="按偏好选择方案"></div>
           <div id="plans"></div>
         </section>
@@ -252,6 +254,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212j"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212g"></script><script src="domestic.js?v=20261212j"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212j"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212j"></script><script src="picker.js?v=20261212j"></script><script src="preferences.js?v=20261212j"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212k"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
+<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212j"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212m"></script><script src="domestic.js?v=20261212m"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212j"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212j"></script><script src="picker.js?v=20261212m"></script><script src="preferences.js?v=20261212m"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212m"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212m"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212m"></script>
 </body>
 </html>

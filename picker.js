@@ -193,11 +193,14 @@ const Picker=(()=>{
  }
  function hotelSearch(row,city,hotel){
   const box=document.createElement('div');box.className='hits';
-  const b=button('在线查找酒店',()=>lookup(box,city,hotel,p=>{
+  const query=document.createElement('input');query.value=hotel;query.type='search';
+  query.setAttribute('aria-label',city+' · 酒店搜索关键词');
+  const b=button('在线查找酒店',()=>lookup(box,city,query.value.trim(),p=>{
+   row.dataset.source=p.amap?'高德地图手选':'开放地图手选';
    row.querySelector('[data-axis=lat]').value=p.lat;row.querySelector('[data-axis=lon]').value=p.lon;
    box.textContent='已选择 '+p.name+' · '+p.address;invalidate();
   },false,'hotel'));
-  row.append(b,box);
+  row.append(query,b,box);
  }
  function find(kind=''){
   const q=kind==='spot'?'':$('placeQuery').value.trim();
@@ -241,6 +244,7 @@ const Picker=(()=>{
    c.routing=await TripRoutes.prepare(s,c,mode,progress,{key:Domestic.key(),preferAmap:Domestic.enabled(),clock:$('busClock').value,strategy:$('busStrategy').value,signal:controller.signal});
   }catch(e){throw Error(controller.signal.aborted?'已取消路线查询。':e.message)}
   finally{cancel.hidden=true;cancel.onclick=null}
-  await VisitHours.load(c.visits,mode==='offline',progress,rows().filter(row=>!row.hidden));
+  const scheduled=new Set(c.visits.map(p=>p.cityId));
+  await VisitHours.load(c.visits,mode==='offline',progress,rows().filter(row=>!row.hidden&&scheduled.has(row.dataset.id)));
  },reset(){bases.clear();Transit.clear();$('manualEdges').replaceChildren();$('visitRows').replaceChildren();$('routingMode').value='car';sync()}};
 })();
