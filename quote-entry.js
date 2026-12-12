@@ -23,7 +23,14 @@ function updateRestoreJP(){try{$('restoreJP').hidden=!localStorage.getItem(quote
 window.addEventListener('travel-config-change',updateRestoreJP);
 let restoreJapan=false; $('restoreJP').onclick=()=>{restoreJapan=true;try{$('qRestore').click()}finally{restoreJapan=false}};
 function writeLocal(){try{localStorage.setItem(quoteStorageKey(TravelWorld.international(snapshot.cities)),JSON.stringify({snapshot,stations,home:$('home').value,start:$('start').value,end:$('end').value,budget:$('budget').value}));}catch{throw Error('本机存储不可用或已满，请立即下载备份');}}
-function manualBadge(){ $('source').textContent=(snapshot.automatic?'来源：携程页面采集（仅字段校验，未核实库存）｜最近采集：':'来源：手动录入报价（非联网验价）｜最近保存：')+snapshot.capturedAt;$('modeBadge').textContent=snapshot.automatic?(snapshot.automaticReady?'页面采集 · 未核实库存':'缺少报价 · 未运行GA'):'人工录入 · 未核实库存';quoteList();}
+function manualBadge(){
+ $('source').textContent=(snapshot.automatic?'来源：携程页面采集（仅字段校验，未核实库存）｜最近采集：':'来源：手动录入报价（非联网验价）｜最近保存：')+snapshot.capturedAt;
+ const references=snapshot.automatic&&!snapshot.automaticReady&&snapshot.automaticTasks?.length&&
+  !TravelQuoteIngest.missingReferenceTasks(snapshot.automaticTasks,snapshot).length;
+ $('modeBadge').textContent=!snapshot.automatic?'人工录入 · 未核实库存':snapshot.automaticReady?'页面采集 · 未核实库存':
+  references?'参考报价已齐 · 税费待核对':'缺少报价 · 未运行GA';
+ quoteList();
+}
 function need(id){const value=$(id).value.trim();if(!value)throw Error('请补齐当前报价的必要字段');return value;}
 $('qType').onchange=()=>{const t=$('qType').value;$('qFlight').hidden=t!=='flight';$('qHotel').hidden=t!=='hotel';};
 $('qSave').onclick=()=>{if(busy)return;try{

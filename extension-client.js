@@ -46,6 +46,7 @@ async function extResult(r,context=autoQuoteGate){
  const counts=`已导入 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`;
  if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
   if($('priceSource').value==='auto' && !TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).length){
+   $('extStatus').textContent=review+' 正在按参考价计算。'+saveWarning;
    await $('run').onclick();
    if(!result?.plans?.length)$('extStatus').textContent='已尝试按酒店结算参考价计算。'+$('status').textContent+saveWarning;
   }

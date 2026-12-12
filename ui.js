@@ -212,7 +212,11 @@
     renderMissing();
     if (!autoQuoteGate || autoQuoteGate.state !== 'incomplete' || autoQuoteGate.signature !== extSignature()) return;
     const review = TravelQuoteIngest.reviewMessage(autoQuoteGate.tasks, snapshot);
-    if (review) { byId('status').className = ''; byId('status').textContent = review; }
+    if (review) {
+      byId('status').className = '';
+      byId('status').textContent = review;
+      byId('extStatus').textContent = '已恢复本机记录。' + review;
+    }
   });
   new MutationObserver(renderMissing).observe(byId('status'), { childList: true, characterData: true, subtree: true });
   function refreshEditedQuotes(afterSave) {
