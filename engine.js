@@ -49,7 +49,7 @@ const TravelGA=(()=>{
  function legacyLocalSpend(snapshot,city){
   return moneySum(...(snapshot.activities||[]).filter(row=>row.city===city).map(row=>row.price));
  }
- function evaluate(g,s,c){
+ function evaluate(g,s,c,cache){
   const lookup=Object.fromEntries(s.cities.map(x=>[x.id,x]));
   let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
   const legs=[],stays=[],reasons=[];let lodging=0,air=0,expectedLocalSpend=0,maxBudgetUtilization=0;
@@ -57,15 +57,20 @@ const TravelGA=(()=>{
   for(let leg=0;leg<=g.route.length;leg++){
    const target=leg<g.route.length?g.route[leg]:c.home;
    const departDate=date(now), earliest=leg===0?stamp(departDate,c.leave):now;
-   const candidates=s.flights.filter(f=>f.from===current&&f.to===target&&f.departure.slice(0,10)===departDate&&f.departure.slice(0,10)===f.arrival.slice(0,10)&&f.connections<=c.connections)
+   const flightKey=JSON.stringify([current,target,departDate,earliest]);
+   let candidates=cache?.flights.get(flightKey);
+   if(!candidates){
+    candidates=s.flights.filter(f=>f.from===current&&f.to===target&&f.departure.slice(0,10)===departDate&&f.departure.slice(0,10)===f.arrival.slice(0,10)&&f.connections<=c.connections)
     .map(f=>({...f,dep:Date.parse(f.departure.replace(' ','T')+'Z'),arr:Date.parse(f.arrival.replace(' ','T')+'Z')}))
     .filter(f=>f.dep-(c.ground+c.buffer)*H>=earliest&&f.arr+c.ground*H<=stamp(departDate,c.arrive))
     .sort((a,b)=>a.price-b.price||a.dep-b.dep);
+    cache?.flights.set(flightKey,candidates);
+   }
    if(!candidates.length)return fail(`${lookup[current].name}→${lookup[target].name} ${departDate}：无符合离店、中转及到达时间限制的航班`);
    const f=candidates[g.flight[leg]%candidates.length];
    const leave=f.dep-(c.ground+c.buffer)*H,reach=f.arr+c.ground*H;
    transport+=(reach-leave)/H;cost=moneySum(cost,f.price);air=moneySum(air,f.price);
-   legs.push({...f,leave:clock(leave),reach:clock(reach),doorHours:(reach-leave)/H});
+   legs.push({...f,optionCount:candidates.length,leave:clock(leave),reach:clock(reach),doorHours:(reach-leave)/H});
    if(target===c.home){now=reach;break;}
    const rule=c.cities[target], nights=g.nights[target],endDate=date(reach+nights*DAY);
    if(rule.arrivalDate){
@@ -77,11 +82,16 @@ const TravelGA=(()=>{
    const lastSleep=Math.max(stamp(date(reach+(nights-1)*DAY),23),roomAccess);
    const ready=Math.max(stamp(endDate,c.leave),lastSleep+c.rest*H);
    if(date(ready)!==endDate)return fail(`${lookup[target].name}：休息时间不足以衔接离店日期`);
+   const hotelKey=JSON.stringify([target,date(reach),nights]);
+   let options=cache?.hotels.get(hotelKey);
+   if(!options){
    const hotelIds=[...new Set(s.hotels.filter(h=>h.city===target).map(h=>h.hotel))];
-   const options=hotelIds.map(id=>{
+   options=hotelIds.map(id=>{
     const entries=Array.from({length:nights},(_,d)=>s.hotels.find(h=>h.city===target&&h.hotel===id&&h.date===date(reach+d*DAY)));
     return entries.every(h=>h&&(h.roomType??null)===(entries[0]?.roomType??null))?{id,name:entries[0].name,roomType:entries[0].roomType??null,price:moneySum(...entries.map(h=>h.price)),lat:entries[0].lat,lon:entries[0].lon}:null;
    }).filter(Boolean).concat((s.hotelStays||[]).filter(h=>h.city===target&&h.checkIn===date(reach)&&h.checkOut===endDate).map(h=>({id:h.hotel,name:h.name,roomType:h.roomType??null,price:h.totalPrice,provenance:h.provenance,lat:h.lat,lon:h.lon}))).sort((a,b)=>a.price-b.price);
+   cache?.hotels.set(hotelKey,options);
+   }
    if(!options.length)return fail(`${lookup[target].name}：没有覆盖全部住宿夜晚的同一家酒店报价`);
    const hotel=options[g.hotel[target]%options.length];
    const local=rule.expectedLocalSpend===undefined?legacyLocalSpend(s,target):rule.expectedLocalSpend;
@@ -94,7 +104,7 @@ const TravelGA=(()=>{
     maxBudgetUtilization=Math.max(maxBudgetUtilization,budgetUtilization);
     if(stationCost>rule.budget)reasons.push(`${lookup[target].name}：本站预计 ¥${stationCost}，超过本站预算上限 ¥${rule.budget}`);
    }
-   stays.push({stationCost,inboundAirfare:f.price,expectedLocalSpend:local,budget:rule.budget??null,budgetUtilization,
+   stays.push({optionCount:options.length,stationCost,inboundAirfare:f.price,expectedLocalSpend:local,budget:rule.budget??null,budgetUtilization,
     city:target,name:lookup[target].name,nights,arrival:reach,ready,hotel:hotel.name,roomType:hotel.roomType??null,
     hotelProvenance:hotel.provenance??null,hotelPrice:hotel.price,hotelId:hotel.id??null,hotelLat:Number.isFinite(hotel.lat)?hotel.lat:null,hotelLon:Number.isFinite(hotel.lon)?hotel.lon:null,minPlay:rule.play});
    current=target;now=ready;
@@ -140,11 +150,11 @@ const TravelGA=(()=>{
   if(![c.leave,c.arrive,c.rest,c.ground,c.buffer,c.budget,c.connections,c.population,c.generations,c.seed,c.flex].every(Number.isFinite)||c.budget<=0||c.leave<0||c.leave>23||c.arrive<1||c.arrive>24||c.rest<0||c.rest>24||c.ground<0||c.buffer<0||![0,1,2].includes(c.connections)||!Number.isInteger(c.flex)||c.flex<0||c.flex>7||!Number.isInteger(c.population)||c.population<10||c.population>100||!Number.isInteger(c.generations)||c.generations<1||c.generations>150)throw Error('请检查时间、预算和算法参数范围');
   return c;
  }
- async function optimize(s,c,progress=()=>{}){
+ async function optimize(s,c,progress=()=>{},score=evaluate){
   checkConfig(s,c);const ids=Object.keys(c.cities);
   const random=rng(c.seed),int=n=>Math.floor(random()*n),shuffle=a=>{a=a.slice();for(let i=a.length-1;i;i--){const j=int(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
   const make=()=>({route:shuffle(ids),nights:Object.fromEntries(ids.map(id=>[id,c.cities[id].min+int(c.cities[id].max-c.cities[id].min+1)])),hotel:Object.fromEntries(ids.map(id=>[id,int(100)])),flight:Array.from({length:ids.length+1},()=>int(100)),offset:int(c.flex+1)});
-  let evaluations=0;const cache=new Map(),assess=g=>{const k=JSON.stringify(g);if(!cache.has(k)){cache.set(k,evaluate(g,s,c));evaluations++;}return {g,v:cache.get(k)};};
+  let evaluations=0;const cache=new Map(),assess=g=>{const k=JSON.stringify(g);if(!cache.has(k)){cache.set(k,score(g,s,c));evaluations++;}return {g,v:cache.get(k)};};
   const single=(a,b)=>Number(b.v.feasible)-Number(a.v.feasible)||(!a.v.feasible?a.v.violation-b.v.violation:0)||a.v.cost-b.v.cost;
   const sort=p=>c.mode!=='single'?rank(p):p.sort(single);
   let pop=sort(Array.from({length:c.population},()=>assess(make()))),archive=[],history=[];

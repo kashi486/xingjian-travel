@@ -42,7 +42,8 @@ function normalize(q,t,party){
   return {from:t.from,to:t.to,number:text(q.number,'航班号'),airline:text(q.airline,'航空公司'),departure,arrival,price:money(q.price),connections:q.connections,provenance};
  }
  if(q.city!==t.city||day(q.checkIn)!==t.checkIn||day(q.checkOut)!==t.checkOut)throw Error('酒店城市或入住退房日期不匹配');
- return {city:t.city,hotel:text(q.hotel,'酒店标识'),name:text(q.name,'酒店全名'),roomType:text(q.roomType,'房型'),checkIn:q.checkIn,checkOut:q.checkOut,totalPrice:money(q.totalPrice),provenance};
+ const geo=Number.isFinite(q.lat)&&Number.isFinite(q.lon)&&Math.abs(q.lat)<=90&&Math.abs(q.lon)<=180&&(!q.crs||q.crs==='WGS84')?{lat:q.lat,lon:q.lon}:{};
+ return {...geo,city:t.city,hotel:text(q.hotel,'酒店标识'),name:text(q.name,'酒店全名'),roomType:text(q.roomType,'房型'),checkIn:q.checkIn,checkOut:q.checkOut,totalPrice:money(q.totalPrice),provenance};
 }
 // Store only public product identifiers and the observed amount for explicit manual review.
 const discountLabels=['门店首单','白银贵宾价','黄金贵宾价','铂金贵宾价','钻石贵宾价','黑钻贵宾价'];

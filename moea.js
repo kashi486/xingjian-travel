@@ -54,17 +54,23 @@
   const fix=h=>{const p=where.get(h.city+'|'+h.hotel);return p&&!Number.isFinite(h.lat)?{...h,lat:p[0],lon:p[1]}:h;};
   return {...s,hotels:s.hotels.map(fix),hotelStays:s.hotelStays&&s.hotelStays.map(h=>Number.isFinite(h.lat)?h:fix(h))};
  }
- function context(s){
+ const located=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
+ function context(s,c){
+  let comparable=true;
   const spots={};
   for(const city of s.cities){
-   const own=(s.attractions||[]).filter(a=>a.city===city.id&&Number.isFinite(a.lat)&&Number.isFinite(a.lon)).map(a=>[a.name,a.lat,a.lon]);
-   spots[city.id]=own.length?own:placeOf(city.name).spots;
+   const own=(s.attractions||[]).filter(a=>a.city===city.id&&located(a)).map(a=>[a.name,a.lat,a.lon]);
+   const place=placeOf(city.name);
+   spots[city.id]=own.length?own:place.synthetic&&s.mode!=='demo'?[]:place.spots;
+   const hotels=[...(s.hotels||[]),...(s.hotelStays||[])].filter(h=>h.city===city.id);
+   if((!c||c.cities[city.id])&&hotels.length&&((!spots[city.id].length&&!c?.visits?.some(p=>p.city.replace(/市$/,'')===city.name.replace(/市$/,'')))||!hotels.every(located)))comparable=false;
   }
-  return {spots};
+  if(c?.planVisits)comparable=!!c.visits?.length;
+  return {spots,comparable,schedules:new Map(),flights:new Map(),hotels:new Map()};
  }
  // 每住一晚对应一个游玩日：从酒店往返景点群的平均车程（小时）。
  function dailyCommute(lat,lon,spots){
-  if(!Number.isFinite(lat)||!Number.isFinite(lon)||!spots||!spots.length)return null;
+  if(!located({lat,lon})||!spots||!spots.length)return null;
   const mean=spots.reduce((sum,p)=>sum+km([lat,lon],[p[1],p[2]]),0)/spots.length;
   return 2*mean*ROAD/SPEED;
  }
@@ -72,25 +78,71 @@
  const stampOf=text=>Date.parse(text.replace(' ','T')+'Z');
 
  // 解码并计算五个目标与约束违反量 CV（可行解 CV=0）。
- function evaluate(g,s,c,ctx=context(s)){
-  const v=TravelGA.evaluate(g,s,c);
+ function evaluate(g,s,c,ctx=context(s,c)){
+  const v=TravelGA.evaluate(g,s,c,ctx);
   if(v.returnTime===undefined){
    // 结构性失败：航班或住宿无法衔接。按未完成的航段数给出梯度。
    return {...v,feasible:false,cv:100+10*(g.route.length+1-v.legs.length),f:null};
   }
   let commute=0,commuteKnown=true;
   for(const st of v.stays){
-   let per=dailyCommute(st.hotelLat,st.hotelLon,ctx.spots[st.city]);
-   if(per===null){commuteKnown=false;per=0;}
+   let per=c.planVisits?null:dailyCommute(st.hotelLat,st.hotelLon,ctx.spots[st.city]);
+   const visits=c.visits?.filter(p=>p.cityId!=null?p.cityId===st.city:p.city.replace(/市$/,'')===st.name.replace(/市$/,''));
+   if(visits?.length){
+    const leg=v.legs[v.stays.indexOf(st)+1];
+    if(!located({lat:st.hotelLat,lon:st.hotelLon})){
+     v.feasible=false;v.reasons.push(st.name+'有必去景点，需补齐酒店坐标才能核对行程。');
+    }else{
+     const key=JSON.stringify([st.city,st.hotel,st.hotelLat,st.hotelLon,st.arrival,leg.leave]);
+     if(!ctx.schedules.has(key)){
+      const planner=typeof module==='object'&&module.exports?require('./daily-aco.js'):globalThis.DailyACO;
+      const stay={...st,hotel:c.cities[st.city].demoBase?.name||st.hotel,hotelLocation:{lat:st.hotelLat,lon:st.hotelLon}};
+      const table=c.routing?.tables?.[st.city];
+      if((c.routing?.source==='OSRM'||c.routing?.mode==='transit')&&!table)throw Error(st.name+' 缺少地图路线，请重新生成。');
+      const plan=planner.plan({stays:[stay],legs:[null,leg]},visits,{restHours:c.rest,seed:c.seed,start:'09:00',end:'20:00',mode:c.routing?.mode||'car',table,planVisits:c.planVisits});
+      ctx.schedules.set(key,plan);
+     }
+     st.schedule=ctx.schedules.get(key);
+     if(st.schedule.status==='conflict'){
+      v.feasible=false;v.reasons.push(st.name+'必去景点排不下：'+st.schedule.conflicts[0].reason);
+     }
+     if(!c.planVisits)per=st.schedule.days.reduce((sum,d)=>sum+d.legs.reduce((t,l)=>t+l.minutes,0),0)/60/st.nights;
+    }
+   }
+   st.availablePlay=st.play;
+   if(c.planVisits){
+    // The minimum is a time budget. Only visits actually scheduled count towards the objective.
+    st.visitMinutes=0;st.waitMinutes=0;st.commute=null;st.netPlay=null;
+    if(st.schedule){
+     const sum=field=>st.schedule.days.reduce((n,d)=>n+d[field],0);
+     st.visitMinutes=sum('visitMinutes');st.waitMinutes=sum('waitMinutes');
+     st.commute=sum('travelMinutes')/60;commute+=st.commute;
+     st.netPlay=st.visitMinutes/60;
+    }else if(visits?.length||!c.visits?.length)commuteKnown=false;
+    st.play=Math.max(0,st.availablePlay-(st.commute||0)-st.waitMinutes/60);
+    st.freeMinutes=Math.max(0,Math.round(st.play*60)-st.visitMinutes);
+    if(st.availablePlay>=st.minPlay&&st.play+1e-9<st.minPlay){
+     v.feasible=false;v.reasons.push(st.name+' 扣除通勤与等候后可用 '+st.play.toFixed(1)+' h，低于 '+st.minPlay+' h');
+    }
+    continue;
+   }
+   if(per===null){commuteKnown=false;st.dailyCommute=st.commute=st.netPlay=null;continue;}
    st.dailyCommute=per;st.commute=per*st.nights;commute+=st.commute;
+   st.play=st.netPlay=Math.max(0,st.availablePlay-st.commute);
+   if(st.availablePlay>=st.minPlay&&st.play<st.minPlay){
+    v.feasible=false;v.reasons.push(st.name+'扣除往返通勤后仅余 '+st.play.toFixed(1)+' h，低于 '+st.minPlay+' h');
+   }
   }
   let fatigue=0;
   for(const leg of v.legs){
    const early=Math.max(0,8-hourOf(leg.leave)),late=Math.max(0,hourOf(leg.reach)-21);
-   leg.fatigue=early+late+2*leg.connections;fatigue+=leg.fatigue;
+   leg.fatigue=early+late+2*leg.connections+Math.max(0,leg.doorHours-6);fatigue+=leg.fatigue;
   }
   for(const st of v.stays)if(st.nights===1)fatigue+=1;
-  const play=v.playTotal;
+  const availablePlay=v.playTotal;
+  const netPlay=commuteKnown?v.stays.reduce((t,x)=>t+(x.netPlay??0),0):null;
+  const play=ctx.comparable&&commuteKnown?netPlay:availablePlay;
+  v.violation=v.reasons.length;
   let cv=0;
   if(!v.feasible){
    cv+=Math.max(0,v.cost/c.budget-1);
@@ -102,8 +154,12 @@
    cv+=Math.max(0,(back-limit)/DAY);
    cv=Math.max(cv,1e-3);
   }
-  const out={...v,commute,commuteKnown,fatigue,play,cv};
-  out.f=OBJECTIVES.map(o=>o.sense*out[o.key]);
+  const out={...v,commute:commuteKnown?commute:null,commuteKnown,fatigue,availablePlay,netPlay,play,playTotal:play,cv};
+  if(c.planVisits){
+   out.unplannedCities=v.stays.filter(st=>!st.schedule).map(st=>st.name);
+   for(const field of ['visitMinutes','waitMinutes','freeMinutes'])out[field]=v.stays.reduce((t,st)=>t+st[field],0);
+  }
+  out.f=OBJECTIVES.map(o=>o.key==="commute"&&!ctx.comparable?0:+(o.sense*out[o.key]).toFixed(9));
   return out;
  }
 
@@ -114,7 +170,7 @@
   if(!a.feasible)return a.cv<b.cv;
   return paretoDominates(a.f,b.f);
  }
- const keyOf=v=>v.f?v.f.map(x=>Math.round(x*1000)/1000).join('|'):'cv'+v.cv.toFixed(4);
+ const keyOf=v=>v.f?v.f.join('|'):'cv'+v.cv.toFixed(4);
 
  // 快速非支配排序 O(MN^2)
  function fastSort(pop){
@@ -234,24 +290,69 @@
   'sa-spea2':{label:'SPEA2 + 修复 + 邻域变异 + 去重 + SA',base:'spea2',repair:true,step:true,dedup:true,ls:true},
   'nsga3-r':{label:'NSGA-III + 路线修复',base:'nsga3',repair:true},
   'nsga3-rs':{label:'NSGA-III + 路线修复 + 邻域变异',base:'nsga3',repair:true,step:true},
-  'improved':{label:'改进 NSGA-III（路线修复 + 价格邻域变异 + 表现型去重）',base:'nsga3',repair:true,step:true,dedup:true}
+  'nsga3-rsd':{label:'NSGA-III + 修复 + 邻域 + 去重',base:'nsga3',repair:true,step:true,dedup:true},
+  'nsga3-a':{label:'NSGA-III + 档案',base:'nsga3',archive:true},
+  'travel':{label:'改进 NSGA-III（跨代档案与低价初始化）',base:'nsga3',repair:true,step:true,dedup:true,archive:true,cheap:true},
+  'improved':{label:'改进 NSGA-III（跨代档案）',base:'nsga3',repair:true,step:true,dedup:true,archive:true}
  };
  const DEFAULTS={pc:0.9,pm:0.3,stepShare:0.5,H:4,lsEvery:5,lsCount:3,lsLength:8,T0:0.08,cooling:0.85,gene:100};
 
+ // 以解码后的实际档位为中心，边界反射，避免最低价跳到最高价。
+ function neighbor(x,n,step){
+  if(n<=1)return 0;
+  const i=x%n,delta=Math.sign(step)*Math.min(n-1,Math.abs(step));
+  return i+delta<0||i+delta>=n?Math.max(0,Math.min(n-1,i-delta)):i+delta;
+ }
+ // 全部可行评价参与档案更新。仅在输出时限制数量，截断不影响后续支配判断。
+ function remember(archive,p){
+  if(!p.v.feasible)return;
+  const f=p.v.f;
+  for(const q of archive){
+   const a=q.v.f;
+   if(a[0]<=f[0]&&a[1]<=f[1]&&a[2]<=f[2]&&a[3]<=f[3]&&a[4]<=f[4])return;
+  }
+  let n=0;
+  for(const q of archive)if(!paretoDominates(f,q.v.f))archive[n++]=q;
+  archive.length=n;archive.push(p);
+ }
+ function represent(archive,n){
+  if(archive.length<=n)return archive.slice();
+  const z=normalized(archive),chosen=[],d=new Float64Array(z.length).fill(Infinity);
+  function take(i){
+   if(d[i]<0)return;
+   chosen.push(archive[i]);d[i]=-1;
+   for(let k=0;k<z.length;k++)if(d[k]>=0){
+    let a=0;for(let m=0;m<M;m++)a+=(z[i][m]-z[k][m])**2;
+    if(a<d[k])d[k]=a;
+   }
+  }
+  for(let m=0;m<M&&chosen.length<n;m++){
+   let best=0;for(let i=1;i<z.length;i++)if(z[i][m]<z[best][m])best=i;
+   take(best);
+  }
+  while(chosen.length<n){
+   let best=0;for(let i=1;i<d.length;i++)if(d[i]>d[best])best=i;
+   take(best);
+  }
+  return chosen;
+ }
  // 进化主体：生成器，每代 yield 一次，Node 实验同步迭代，网页异步迭代。
  function* search(s,c,options){
   const o={...DEFAULTS,...options};
   const alg=ALGORITHMS[o.algorithm];
   if(!alg)throw Error('未知算法：'+o.algorithm);
-  const ctx=o.ctx||context(s),ids=Object.keys(c.cities),N=o.N,maxFE=o.maxFE;
+  const ctx=o.ctx||context(s,c),ids=Object.keys(c.cities),N=o.N,maxFE=o.maxFE;
   const random=TravelGA.rng(o.seed),int=n=>Math.floor(random()*n);
   const shuffle=a=>{a=a.slice();for(let i=a.length-1;i;i--){const j=int(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
   const nightsOf=id=>c.cities[id].min+int(c.cities[id].max-c.cities[id].min+1);
   const make=()=>({route:shuffle(ids),nights:Object.fromEntries(ids.map(id=>[id,nightsOf(id)])),hotel:Object.fromEntries(ids.map(id=>[id,int(o.gene)])),flight:Array.from({length:ids.length+1},()=>int(o.gene)),offset:int(c.flex+1)});
   const clone=g=>({route:g.route.slice(),nights:{...g.nights},hotel:{...g.hotel},flight:g.flight.slice(),offset:g.offset});
-  let fe=0;const cache=new Map();
-  const dated=ids.every(id=>c.cities[id].arrivalDate),order=ids.slice().sort((x,y)=>c.cities[x].arrivalDate.localeCompare(c.cities[y].arrivalDate));
-  const assess=g=>{if(alg.repair&&dated)g.route=order.slice();fe++;const k=JSON.stringify(g);let v=cache.get(k);if(!v){v=evaluate(g,s,c,ctx);cache.set(k,v);}return {g,v};};
+  let fe=0;const cache=new Map(),archive=[];
+  const dated=ids.every(id=>c.cities[id].arrivalDate),order=dated?ids.slice().sort((x,y)=>c.cities[x].arrivalDate.localeCompare(c.cities[y].arrivalDate)):ids;
+  // 只有日期窗口能证明先后顺序时，才固定路线。
+  const uniqueOrder=dated&&order.every((id,i)=>!i||
+   Date.parse(c.cities[order[i-1]].arrivalDate)+c.cities[order[i-1]].flex*DAY<Date.parse(c.cities[id].arrivalDate));
+  const assess=g=>{if(alg.repair&&uniqueOrder)g.route=order.slice();fe++;const k=JSON.stringify(g);let v=cache.get(k);if(!v){v=evaluate(g,s,c,ctx);cache.set(k,v);if(alg.archive)remember(archive,{g,v});}return {g,v};};
   // 交叉：路线采用单切点顺序交叉，其余基因均匀交叉。
   function crossover(a,b){
    const g=clone(a);
@@ -265,20 +366,20 @@
    return g;
   }
   // 变异：五类基因各以概率 pm 发生一次变化。
-  function mutate(g){
+  function mutate(g,parent){
    if(random()<o.pm&&ids.length>1){const i=int(ids.length),j=int(ids.length);[g.route[i],g.route[j]]=[g.route[j],g.route[i]];}
    if(random()<o.pm){const id=ids[int(ids.length)];g.nights[id]=nightsOf(id);}
    // 邻域变异：候选按价格排序，下标 ±1、±2 即换到相邻价位；其余情况随机重置。
-   const move=x=>alg.step&&random()<o.stepShare?(x+(random()<.5?-1:1)*(1+int(2))+o.gene)%o.gene:int(o.gene);
-   if(random()<o.pm){const i=int(g.flight.length);g.flight[i]=move(g.flight[i]);}
-   if(random()<o.pm){const id=ids[int(ids.length)];g.hotel[id]=move(g.hotel[id]);}
+   const move=(x,n)=>alg.step&&n>1&&random()<o.stepShare?neighbor(x,n,(random()<.5?-1:1)*(1+int(2))):int(o.gene);
+   if(random()<o.pm){const i=int(g.flight.length);g.flight[i]=move(g.flight[i],parent.legs[i]?.optionCount);}
+   if(random()<o.pm){const id=ids[int(ids.length)];g.hotel[id]=move(g.hotel[id],parent.stays.find(t=>t.city===id)?.optionCount);}
    if(random()<o.pm)g.offset=int(c.flex+1);
    return g;
   }
   const better=(a,b)=>alg.base==='nsga2'?(a.rank<b.rank||a.rank===b.rank&&a.crowd>b.crowd):alg.base==='nsga3'?a.rank<b.rank:a.F<b.F;
   const refs=alg.base==='nsga3'?referencePoints(M,o.H):null;
   const tournament=pool=>{const a=pool[int(pool.length)],b=pool[int(pool.length)];return better(a,b)?a:better(b,a)?b:(random()<.5?a:b);};
-  function offspring(pool,count){const out=[];while(out.length<count&&fe<maxFE)out.push(assess(mutate(crossover(tournament(pool).g,tournament(pool).g))));return out;}
+  function offspring(pool,count){const out=[];while(out.length<count&&fe<maxFE){const a=tournament(pool);out.push(assess(mutate(crossover(a.g,tournament(pool).g),a.v)));}return out;}
   // 模拟退火局部搜索：在随机权重的加权和上，对酒店、航班或出发偏移做 ±1 邻域移动。
   function localSearch(archive){
    const pool=[],elite=archive.filter(p=>p.v.feasible);
@@ -302,7 +403,20 @@
    }
    return pool;
   }
-  let P=[];while(P.length<N&&fe<maxFE)P.push(assess(make()));
+  let P=[];
+  // 以计划顺序试探每个日期的最低价组合，再逐段尝试次低价；至少三分之二保持随机初始化。
+  if(alg.cheap){
+   const cap=Math.min(Math.floor(N/3),maxFE);
+   for(let k=-1;k<ids.length+1&&P.length<cap;k++){
+    for(let offset=0;offset<=c.flex&&P.length<cap;offset++){
+     const g={route:order.slice(),offset,nights:{},hotel:{},flight:Array(ids.length+1).fill(0)};
+     for(const id of ids){g.nights[id]=c.cities[id].min;g.hotel[id]=0;}
+     if(k>=0)g.flight[k]=1;
+     P.push(assess(g));
+    }
+   }
+  }
+  while(P.length<N&&fe<maxFE)P.push(assess(make()));
   let A=[],gen=0,extra=[];
   const pop=()=>alg.base==='spea2'?A:P;
   const output=()=>nondominatedFeasible(alg.base==='spea2'?A:P.filter(p=>p.rank===0));
@@ -334,7 +448,9 @@
     A=spea2Select(U,N,matrix);
    }
    extra=[];
-   yield {gen,fe,front:output(),population:pop()};
+   const saved=alg.archive?archive.slice():null;
+   let shown=saved?null:output();
+   yield {gen,fe,get front(){return shown??=represent(saved,N);},population:pop(),archiveSize:saved?.length};
    if(fe>=maxFE)break;
    gen++;
    if(alg.base==='spea2')P=offspring(A,N);
@@ -351,11 +467,15 @@
  // 网页入口：与 TravelGA.optimize 返回相同结构，额外附带目标说明与算法名。
  async function optimize(snapshot,c,progress=()=>{}){
   TravelGA.checkConfig(snapshot,c);
-  if(c.mode==='single')return TravelGA.optimize(snapshot,c,progress);
-  const algorithm=c.mode==='nsga2'?'nsga2':'improved';
-  const s=attachGeo(snapshot),maxFE=c.population*c.generations,history=[];
+  const s=attachGeo(snapshot),ctx=context(s,c);
+  if(c.mode==='single'){
+   const result=await TravelGA.optimize(s,c,progress,g=>evaluate(g,s,c,ctx));
+   return {...result,comparable:ctx.comparable,plans:result.plans.slice(0,1)};
+  }
+  const algorithm=c.mode==='nsga2'?'nsga2':'travel';
+  const maxFE=c.population*c.generations,history=[];
   let last=null,steps=0;
-  for(const step of search(s,c,{algorithm,N:c.population,maxFE,seed:c.seed})){
+  for(const step of search(s,c,{algorithm,ctx,N:c.population,maxFE,seed:c.seed})){
    last=step;
    history.push({generation:step.gen,best:step.front.length?Math.min(...step.front.map(p=>p.v.cost)):null,feasible:step.population.filter(p=>p.v.feasible).length});
    if(++steps%5===0){progress(Math.min(1,step.fe/maxFE));await new Promise(r=>setTimeout(r,0));}
@@ -363,7 +483,7 @@
   const plans=last.front.slice().sort((a,b)=>a.v.cost-b.v.cost||a.v.transport-b.v.transport);
   const failed=last.population.slice().sort((a,b)=>a.v.cv-b.v.cv)[0];
   return {plans,history,evaluations:last.fe,diagnostics:failed?failed.v.reasons:[],config:c,source:snapshot.source,capturedAt:snapshot.capturedAt,seed:c.seed,
-   algorithm,algorithmLabel:ALGORITHMS[algorithm].label,objectives:OBJECTIVES,commuteKnown:plans.every(p=>p.v.commuteKnown)};
+   algorithm,algorithmLabel:ALGORITHMS[algorithm].label,comparable:ctx.comparable,archiveSize:last.archiveSize,objectives:ctx.comparable?OBJECTIVES:OBJECTIVES.filter(o=>o.key!=='commute').map(o=>o.key==='play'?{...o,label:'可用时段'}:o),commuteKnown:plans.every(p=>p.v.commuteKnown)};
  }
 
  // 实验用合成算例：真实城市与景点的近似坐标，合成航班与酒店报价。
@@ -416,5 +536,5 @@
   return {name,snapshot,config};
  }
 
- return {referencePoints,nsga3Select,OBJECTIVES,ALGORITHMS,DEFAULTS,PLACES,evaluate,context,attachGeo,dominates,paretoDominates,fastSort,crowding,spea2Fitness,spea2Select,nondominatedFeasible,search,runSync,optimize,benchmark,km,dailyCommute};
+ return {neighbor,referencePoints,nsga3Select,OBJECTIVES,ALGORITHMS,DEFAULTS,PLACES,evaluate,context,attachGeo,dominates,paretoDominates,fastSort,crowding,spea2Fitness,spea2Select,nondominatedFeasible,search,runSync,optimize,benchmark,km,dailyCommute};
 });

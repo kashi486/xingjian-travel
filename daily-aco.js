@@ -79,12 +79,20 @@ const DailyACO = (() => {
     }
     return result.sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
   }
-  function serviceStart(arrival,point) {
-    if (point.openAt<=point.closeAt) return Math.max(arrival,point.openAt)+point.minutes<=point.closeAt
-      ? Math.max(arrival,point.openAt) : Infinity;
-    // Hours spanning midnight consist of two intervals on the current local date.
-    if (arrival+point.minutes<=point.closeAt) return arrival;
-    return Math.max(arrival,point.openAt);
+  // Return the latest permissible start for this exact interval too. A delayed
+  // prefix may not cross last admission, a lunch closure or a seasonal boundary.
+  function service(arrival,p,date) {
+    let slots;
+    if(p.hours?.rules){
+      const d=new Date(date+'T00:00:00Z');
+      const rule=p.hours.rules.findLast(r=>r.days.includes(d.getUTCDay())&&(!r.months||r.months.includes(d.getUTCMonth()+1)));
+      slots=rule?.slots||[];
+    }else slots=p.openAt<=p.closeAt?[[p.openAt,p.closeAt]]:[[0,p.closeAt],[p.openAt,1440]];
+    for(const [open,close,entry=close] of slots){
+      const start=Math.max(arrival,open),limit=Math.min(close-p.minutes,entry);
+      if(start<=limit)return {start,limit};
+    }
+    return {start:Infinity,limit:-Infinity};
   }
   function reason(point,code,message) {
     return {id:point.id,name:point.name,city:point.city,required:!!point.required,code,reason:message};
@@ -100,6 +108,10 @@ const DailyACO = (() => {
       '每日最多 '+stopLimit+' 站。同一自然日的各城市共用距离及外出时长上限。指定起终点位置不同时，即使未安排景点也计入两端间的交通。外出时长含已知接驳、游览及途中等候。',
       '蚁群限定次数搜索，优先满足必去地点，再比较偏好与路程。结果为候选安排。'
     ];
+    const table=preferences.table;
+    if(mode==='transit'&&!table)throw Error('缺少公交时间表，无法安排。');
+    if(mode==='transit')assumptions[0]=table.source==='manual'?'按手动输入的公交总耗时，距离未统计。':'高德公交换乘，按参考日和出发时刻查询，含接驳与候车。';
+    else if(table)assumptions[0]='OSRM 路网规划，'+(mode==='walk'?'步行':'驾车')+'，分方向取整到分钟。不含实时路况及道路到入口的接驳。';
     function invalid(code,message) {
       return {status:'conflict',days:[],unscheduled:places.map(p=>reason(p,code,message)),conflicts:[{code,reason:message}],assumptions};
     }
@@ -131,6 +143,13 @@ const DailyACO = (() => {
       if (!from||!to) return {km:0,time:0};
       const key=edge(from,to);
       if (!transfers.has(key)) {
+        if(table){
+          const index=p=>table.index[p.lon.toFixed(6)+','+p.lat.toFixed(6)];
+          const route=table.edges[index(from)]?.[index(to)];
+          if(!route||!Number.isFinite(route.time)||!Number.isFinite(route.km))throw Error(from.name+' 到 '+to.name+' 缺少路网时间。');
+          transfers.set(key,route);
+          return route;
+        }
         const km=kilometers(from,to);
         const travel={km,time:Math.ceil(km*60/speed)};
         transfers.set(key,travel);
@@ -167,7 +186,7 @@ const DailyACO = (() => {
         nodes:[],legs:[],visitMinutes:0,travelMinutes:0,distanceKm:0,waitMinutes:0,elapsedMinutes:0};
     }
     function leg(a,b,travel,begin) {
-      return {from:a.name,to:b.name,fromId:a.id,toId:b.id,mode,minutes:travel.time,distanceKm:travel.km,
+      return {from:a.name,to:b.name,source:table?.source||(table?'OSRM':'offline'),details:travel.details,distanceUnknown:travel.distanceUnknown,fromId:a.id,toId:b.id,mode,minutes:travel.time,distanceKm:travel.km,
         start:clock(begin),end:clock(begin+travel.time)};
     }
     function buildDay(w,used,budget,greedy) {
@@ -181,7 +200,8 @@ const DailyACO = (() => {
         for (const p of points) {
           if (used.has(p.key)) continue;
           const next=transfer(current,p), home=transfer(p,w.to);
-          const visit=serviceStart(cursor+next.time,p), finish=visit+p.minutes;
+          const {start:visit,limit}=service(cursor+next.time,p,w.date), finish=visit+p.minutes;
+          if(!Number.isFinite(visit))continue;
           // Delay the existing prefix into an opening-time wait, up to its earliest closing deadline.
           const delay=day.nodes.length ? Math.min(shiftRoom,visit-cursor-next.time) : 0;
           const leave=day.nodes.length ? departure+delay : visit-next.time;
@@ -191,7 +211,7 @@ const DailyACO = (() => {
           const wait=visit-cursor-next.time-delay;
           const desirability=p.reward*(p.required?9:1)/(1+next.time/20+wait/45);
           const weight=(pheromone.get(link)??1)*desirability;
-          choices.push({p,next,visit,finish,leave,delay,link,weight});
+          choices.push({p,next,visit,limit,finish,leave,delay,link,weight});
           weightSum+=weight;
         }
         if (!choices.length) break;
@@ -202,7 +222,7 @@ const DailyACO = (() => {
           let ticket=random()*weightSum;
           for (const alt of choices) {chosen=alt;ticket-=alt.weight;if (ticket<=0) break;}
         }
-        const {p,next,visit,finish,leave,delay,link}=chosen;
+        const {p,next,visit,limit,finish,leave,delay,link}=chosen;
         if (!day.nodes.length) cursor=leave;
         if (delay>0) {
           for (const scheduled of [...day.nodes,...day.legs]) {
@@ -212,8 +232,7 @@ const DailyACO = (() => {
           cursor+=delay;shiftRoom-=delay;
         }
         departure=leave;day.start=clock(departure);
-        const deadline=p.openAt>p.closeAt && visit>=p.openAt ? 1440 : p.closeAt;
-        shiftRoom=Math.min(shiftRoom,deadline-finish);
+        shiftRoom=Math.min(shiftRoom,limit-visit);
         if (current) day.legs.push(leg(current,p,next,cursor));
         day.waitMinutes+=visit-cursor-next.time;
         day.visitMinutes+=p.minutes; day.travelMinutes+=next.time; day.distanceKm+=next.km;
@@ -232,6 +251,12 @@ const DailyACO = (() => {
       return {day,trail,required,reward};
     }
     function better(a,b) {
+      if(preferences.planVisits){
+        if(!b||a.required!==b.required)return !b||a.required>b.required;
+        if(a.visit!==b.visit)return a.visit>b.visit;
+        if(a.travel!==b.travel)return a.travel<b.travel;
+        return a.time<b.time;
+      }
       return !b || a.required>b.required ||
         a.required===b.required && (a.reward>b.reward || a.reward===b.reward &&
            (a.km<b.km-1e-8 || Math.abs(a.km-b.km)<1e-8 && a.time<b.time));
@@ -242,7 +267,7 @@ const DailyACO = (() => {
         const k=Math.floor(random()*(j+1));
         [dates[j],dates[k]]=[dates[k],dates[j]];
       }
-      const result={used,days:[],trail:[],required:0,reward:0,km:0,time:0};
+      const result={used,days:[],trail:[],required:0,reward:0,km:0,time:0,visit:0,travel:0};
       for (const i of dates) {
         const w=windows[i];
         const budget=perDate.get(w.date)??{km:0,time:0,stops:0,...reservations.get(w.date)};
@@ -254,6 +279,7 @@ const DailyACO = (() => {
         const day=route.day;
         result.days[i]=day;result.trail.push(...route.trail);
         result.required+=route.required;result.reward+=route.reward;
+        result.visit+=day.visitMinutes;result.travel+=day.travelMinutes;
         result.km+=day.distanceKm;result.time+=day.elapsedMinutes;
         budget.km+=day.distanceKm;budget.time+=day.elapsedMinutes;budget.stops+=day.nodes.length;
         perDate.set(w.date,budget);
@@ -281,10 +307,10 @@ const DailyACO = (() => {
       const spans=available.filter(w=>w.end>w.start);
       for (const p of points) {
         if (best.used.has(p.key)) continue;
-        const opens=spans.filter(w=>serviceStart(w.start,p)+p.minutes<=w.end);
+        const opens=spans.filter(w=>service(w.start,p,w.date).start+p.minutes<=w.end);
         const reachable=opens.filter(w=>transfer(w.from,p).km+transfer(p,w.to).km<=maxKm);
         const fits=reachable.some(w=>{
-          const entry=transfer(w.from,p), exit=transfer(p,w.to), begin=serviceStart(w.start+entry.time,p);
+          const entry=transfer(w.from,p), exit=transfer(p,w.to), begin=service(w.start+entry.time,p,w.date).start;
           return begin+p.minutes+exit.time<=w.end && entry.time+exit.time+p.minutes<=maxMinutes;
         });
         if (cityWindows.length && !available.length) skipped.push(reason(p,'anchor_conflict','指定起终点交通与可用时段或每日上限冲突。'));

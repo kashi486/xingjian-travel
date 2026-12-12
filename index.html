@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
-<link rel="stylesheet" href="style.css?v=20261206a">
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">
+<link rel="stylesheet" href="style.css?v=20261212d">
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="#top" aria-label="行间首页"><span class="logo" aria-hidden="true">行</span><span>行间<small>跨城假期规划</small></span></a>
   <nav class="stepnav" aria-label="规划步骤">
     <a href="#step1" data-nav="step1"><b>1</b>填写行程</a>
-    <a href="#step2" data-nav="step2"><b>2</b>准备报价</a>
-    <a href="#step3" data-nav="step3"><b>3</b>生成方案</a>
+    <a href="#places" data-nav="places"><b>2</b>选择景点</a>
+    <a href="#step2" data-nav="step2"><b>3</b>准备报价</a>
+    <a href="#step3" data-nav="step3"><b>4</b>生成方案</a>
   </nav>
   <span class="pill" id="modeBadge">合成数据演示</span>
 </header>
@@ -20,18 +22,19 @@
 <main id="top">
   <section class="hero">
     <div class="hero-text">
-      <h1>一次去好几个城市？<br>帮你算出<em>最省心</em>的走法。</h1>
-      <p>填写出发地、想去的城市和日期，行间会比较机票、酒店和当地花费，给出几套可选路线，并告诉你每套<b>花多少钱</b>、<b>路上多久</b>、<b>哪一站预算最紧</b>。</p>
+      <h1>挑好想去的景点，<br>看看一天能<em>玩多久</em>。</h1>
+      <p>从酒店出发，沿路网逐段算到每个景点，再回酒店。结合航班、开放时间和预算，比较不同的住处和走法。</p>
       <div class="hero-actions">
-        <button id="loadIntercityExample" class="primary big" type="button">先看一个示例 · 北京⇄杭州</button>
-        <a class="ghost big" href="#step1">自己开始规划 ↓</a>
+        <button id="loadIntercityExample" class="ghost big" type="button">机酒示例 · 北京⇄杭州</button>
+        <a class="primary ghost big" href="#places">先选景点 ↓</a>
       </div>
-      <p class="tiny">所有计算在你的浏览器里完成，不会上传你的行程。</p>
+      <p class="tiny">机酒优化在本机完成。在线搜索和路线查询会向地图服务发送地名或坐标。</p>
     </div>
-    <ol class="howto" aria-label="三步完成">
+    <ol class="howto" aria-label="四步完成">
       <li><b>1</b><div><strong>填写行程</strong><span>出发城市、目的地、日期和预算</span></div></li>
-      <li><b>2</b><div><strong>准备报价</strong><span>先用示例价格，或录入真实机酒价格</span></div></li>
-      <li><b>3</b><div><strong>生成方案</strong><span>一键计算，挑一套最合适的</span></div></li>
+      <li><b>2</b><div><strong>选择景点</strong><span>按城市选地点，设定游览时长和通勤方式</span></div></li>
+      <li><b>3</b><div><strong>准备报价</strong><span>先用示例价格，或录入真实机酒价格</span></div></li>
+      <li><b>4</b><div><strong>生成方案</strong><span>查看逐段路线、净游玩和剩余空档</span></div></li>
     </ol>
   </section>
 
@@ -63,7 +66,7 @@
               <dt>当地花费</dt><dd>在这座城市整段停留的吃饭、市内交通、门票等预计花费。</dd>
               <dt>本站预算</dt><dd>这一站最多愿意花多少：飞到这里的机票 + 住宿 + 当地花费。只用于检查超支和比较。</dd>
               <dt>可推迟</dt><dd>如果晚几天出发能更便宜，最多允许整体推迟几天。填 0 表示日期固定。</dd>
-              <dt>最少游玩</dt><dd>在这座城市至少要有多少小时的游玩时间。</dd>
+              <dt>最少可用</dt><dd>每天 9 至 20 时内，扣除赶飞机、休息、已排通勤和等候后，整站至少留多少小时。包含自由活动，净游玩另按景点停留统计。</dd>
             </dl>
           </details>
         </div>
@@ -83,8 +86,11 @@
             <p class="tip">“最晚到达酒店”也适用于最后回家。中转只接受当天到达的航班。</p>
           </div>
           <div class="group">
+            <h3>行程安排</h3>
+            <label>城市顺序与住宿<select id="routeMode"><option value="fixed">按各站日期与推迟范围</option><option value="free">自由排序，每站住宿晚数可增减一晚</option></select></label>
+            <p class="tip" id="routeHelp">按日期窗口搜索。推迟日期只有在相应机票和住宿都有报价时才可选。</p>
             <h3>计算方式</h3>
-            <label>优化目标<select id="mode"><option value="multi" selected>改进 NSGA-III：同时比较 5 个目标（推荐）</option><option value="nsga2">NSGA-II：同样 5 个目标（原版算法，对照用）</option><option value="single">单目标：只找最便宜的</option></select></label>
+            <label>优化目标<select id="mode"><option value="multi" selected>改进 NSGA-III：保留历代优选方案（推荐）</option><option value="nsga2">NSGA-II：按末代方案比较（原版算法，对照用）</option><option value="single">单目标：只找最便宜的</option></select></label>
             <div class="three-col">
               <label>种群规模<input id="population" type="number" min="10" max="100" value="60"></label>
               <label>迭代代数<input id="generations" type="number" min="1" max="150" value="60"></label>
@@ -97,9 +103,39 @@
     </aside>
 
     <div class="results">
-      <!-- 第 2 步：选择报价来源 -->
+      <section class="step card" id="places" aria-labelledby="placesTitle">
+        <header class="step-head"><span class="num">2</span><div><h2 id="placesTitle">想去哪儿玩？</h2><p>点选景点加入行程，或按名称搜索。未选景点的城市只算可用时段。</p></div></header>
+        <div id="placeTabs" class="chips" aria-label="选择目的地"></div>
+        <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace">在线搜索</button></div>
+        <details id="mapBox">
+          <summary>在地图上选点 <span>拖动、缩放或点击地图</span></summary>
+          <div id="pickMap" aria-label="目的地选点地图"></div>
+          <div class="map-hint"><small id="mapNote"></small><button type="button" id="fitPlaces">查看全城</button></div>
+        </details>
+        <div id="placeHits" class="hits" role="status"></div>
+        <div id="suggestions" class="chips" aria-label="常去景点"></div>
+        <div id="demoOrigin"></div>
+        <div class="title selection"><strong id="visitCount" aria-live="polite">尚未选择景点</strong><button type="button" id="addVisit">＋ 手动添加</button></div>
+        <div id="visitRows"></div>
+        <p class="tip">生成时优先用已收录的景区公告，其他地点在线查 OpenStreetMap。未核实时按输入值，默认 09:00–18:00。节假日请另核，手改时间按每天生效。每天最多排 5 处。取消“必去”后，时间不够时可跳过。</p>
+        <label>市内通勤<select id="routingMode">
+          <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 高德</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
+        </select></label>
+        <div id="transitSettings" hidden>
+          <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="只用于本页向高德查询"></label>
+          <div class="two"><label>参考出发时刻<input type="time" id="busClock" value="09:00"></label>
+          <label>换乘偏好<select id="busStrategy"><option value="0">综合推荐</option><option value="7">地铁优先</option><option value="2">少换乘</option><option value="3">少步行</option><option value="8">时间短</option></select></label></div>
+          <p class="tip">按各站原定到达日和参考时刻查询双向路线，各天沿用。大致需要 景点数 ×（景点数 − 1 + 2 × 酒店数）次路线请求。每批最多 100 条，消耗个人配额。<a href="https://console.amap.com/" rel="noreferrer" target="_blank">申请 Web 服务 Key</a>。密钥仅留在当前页面，关闭页面后需重填。</p>
+        </div>
+        <details id="manualBox" hidden><summary>填写每段公交时间</summary>
+          <p class="tip">先点生成行程，系统会按当前酒店和景点列出双向路段。根据地图填写含步行、换乘和候车的总分钟，再点生成。</p>
+          <div id="manualEdges"></div></details>
+        <p class="tip" id="routePrivacy"></p>
+        <p class="tip">展开地图会向 OpenFreeMap 请求底图。地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
+      </section>
+      <!-- 第 3 步：选择报价来源 -->
       <section class="step card" id="step2" aria-labelledby="step2Title">
-        <header class="step-head"><span class="num">2</span><div><h2 id="step2Title">准备机票和酒店价格</h2><p>计算需要价格数据。第一次使用，直接用示例价格就行。</p></div></header>
+        <header class="step-head"><span class="num">3</span><div><h2 id="step2Title">准备机票和酒店价格</h2><p>计算需要价格数据。第一次使用，直接用示例价格就行。</p></div></header>
         <div class="source-tabs" role="tablist" aria-label="价格来源">
           <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="true" data-tab="demo"><strong>示例价格</strong><span>零准备，先看看效果</span></button>
           <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong><span>自己查好价格再填进来</span></button>
@@ -124,13 +160,19 @@
         <div class="tabpane" id="pane-ext" role="tabpanel" aria-labelledby="tab-ext" hidden></div>
       </section>
 
-      <!-- 第 3 步：生成 -->
+      <!-- 第 4 步：生成 -->
       <section class="step card" id="step3" aria-labelledby="step3Title">
-        <header class="step-head"><span class="num">3</span><div><h2 id="step3Title">生成参考行程</h2><p>检查好前两步，点下面的按钮。通常几秒内完成。</p></div></header>
+        <header class="step-head"><span class="num">4</span><div><h2 id="step3Title">生成参考行程</h2><p>选好景点后，系统会先查路线，再比较机票和酒店。</p></div></header>
+        <details id="geoEditor" hidden>
+          <summary>补充酒店位置（选景点后需要）</summary>
+          <p class="tip">按酒店名在线搜索或填写 WGS84 纬度和经度，仅用于本次页面计算。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
+          <div id="geoRows"></div>
+        </details>
         <div class="run-row">
           <label class="source-select">本次使用的价格<select id="priceSource"><option value="auto">自动选择</option><option value="snapshot">导入快照 / 手动录入 / 示例</option></select></label>
           <button class="primary big" id="run" type="button">生成参考行程 →</button>
         </div>
+        <button id="stopTransit" type="button" hidden>取消公交查询</button>
         <progress id="progress" value="0" max="1"></progress>
         <div id="status" role="status" aria-live="polite">填好行程后，点击“生成参考行程”。</div>
         <div id="missingQuotes" class="missing-quotes" hidden></div>
@@ -141,19 +183,22 @@
       <!-- 结果 -->
       <div id="itineraryResult" role="region" aria-labelledby="resultHeading">
         <h2 id="resultHeading" tabindex="-1">你的参考行程</h2>
-        <div class="result-empty"><span aria-hidden="true">🧭</span><p>还没有方案。完成上面三步后，结果会出现在这里。<br>不确定怎么填？点页面顶部的“先看一个示例”。</p></div>
+        <div class="result-empty"><span aria-hidden="true">🧭</span><p>还没有方案。完成上面四步后，结果会出现在这里。<br>不确定怎么填？点页面顶部的“机酒示例”。</p></div>
         <div class="stats">
           <div><span>预计总费用</span><strong id="cost">—</strong><small>机票 + 酒店 + 当地花费</small></div>
-          <div><span>路上总时间</span><strong id="transport">—</strong><small>门到门，含去机场、候机和中转</small></div>
-          <div><span>酒店到景点通勤</span><strong id="commute">—</strong><small>每晚对应一天：酒店往返景点的车程合计</small></div>
-          <div><span>有效游玩时间</span><strong id="play">—</strong><small>各站 9:00—20:00 可自由支配的时间，越长越好</small></div>
-          <div><span>旅途疲劳度</span><strong id="fatigue">—</strong><small>早于 8 点出门、晚于 21 点到达、中转与一晚即走的累计分</small></div>
+          <div><span>跨城交通时间</span><strong id="transport">—</strong><small>门到门，含去机场、候机和中转</small></div>
+          <div><span id="commuteLabel">市内通勤</span><strong id="commute">—</strong><small>酒店往返及景点间的路程</small></div>
+          <div><span id="playLabel">预计净游玩时间</span><strong id="play">—</strong><small>仅统计排入行程的景点停留</small></div>
+          <div><span>旅途疲劳度</span><strong id="fatigue">—</strong><small>早于 8 点出门、晚于 21 点到达、中转、单段超6小时与一晚即走的累计分</small></div>
           <div><span>最紧的一站</span><strong id="budgetPressure">—</strong><small>该站花费占本站预算的比例（约束：不超过 100%）</small></div>
         </div>
 
+        <div id="timeLedger" hidden></div>
+        <p id="pickPrompt" hidden>想看每天能玩多久？<a href="#places">先选想去的景点</a>，再重新生成。</p>
         <section class="card">
           <div class="title"><h3>可选方案</h3><button id="download" type="button" disabled>导出所选方案</button></div>
-          <p class="tip">点击一个方案查看详情。标签说明它在哪方面最好。五个目标里，游玩时间越长越好，其余越低越好；这些方案互不支配，没有哪个在所有方面都更好。</p>
+          <p class="tip" id="qualityNote" role="status">点击方案查看详情。标签仅比较本次返回的候选。</p>
+          <div id="shortcuts" aria-label="按偏好选择方案"></div>
           <div id="plans"></div>
         </section>
 
@@ -177,8 +222,8 @@
     </div>
   </div>
 
-  <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。所有计算在当前浏览器中完成。</footer>
+  <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261211moea"></script><script src="moea.js?v=20261211nsga3"></script><script src="regions.js"></script><script src="query-plan.js?v=20261206win1"></script><script src="intercity-example.js"></script><script src="app.js?v=20261211moea"></script><script src="quote-entry.js?v=intercity2"></script><script src="quote-ingest.js?v=20261206auto2"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261206sources2final"></script><script src="vision-schema.js?v=1"></script><script src="screenshot-estimates.js?v=20261206sources2final"></script><script src="screenshot-inbox.js?v=intercity2"></script><script src="ui.js?v=20261206sources2final"></script>
+<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212d"></script><script src="moea.js?v=20261212d"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212d"></script><script src="transit.js"></script><script src="routes.js?v=20261212d"></script><script src="hours.js"></script><script src="pick-map.js"></script><script src="picker.js?v=20261212d"></script><script src="preferences.js?v=20261212d"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
 </body>
 </html>

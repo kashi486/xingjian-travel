@@ -236,3 +236,63 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:12px;text-align:center}
 .missing-quotes button{justify-content:flex-start;text-align:left;background:#fff}
 #fillGuide{margin:4px 0 14px;padding:12px 14px;border-radius:var(--radius-sm);background:var(--accent-soft);border:1px solid #efd7c4;font-size:14px}
 #fillGuide a{display:inline-block;margin-top:4px;font-weight:600}
+
+#shortcuts{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 15px}
+#shortcuts button{font-size:13px;padding:6px 11px;min-height:34px;border-radius:18px}
+#shortcuts button[aria-pressed=true]{background:#1c674e;color:white;border-color:#1c674e}
+.visit-input,.visit-day{margin:12px 0;padding:12px;border-radius:12px;background:#eff6f1}
+.visit-input button{align-self:end}
+.visit-day{font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+#qualityNote{line-height:1.7}
+
+/* 地点选择与逐日时间表 */
+.chips,.place-search,.hits,.stop-fields{display:flex;gap:8px;flex-wrap:wrap}
+.chips button{border-radius:30px;padding:6px 13px}
+.chips button[aria-pressed=true]{color:#fff;background:var(--brand-dark);border-color:var(--brand-dark)}
+#suggestions button[aria-pressed=true]{background:var(--brand-soft);color:var(--brand-dark);border-color:#91bda9}
+.place-search{margin:16px 0 12px}
+.place-search input{flex:1;margin:0}
+.hits{display:grid;margin:8px 0;font-size:13px}
+.hits>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.hits div span{flex:1;min-width:120px;overflow-wrap:anywhere}
+.hits small{display:block;color:var(--muted)}
+.hits button,.selection button,.visit-input button,#demoOrigin button{padding:5px 9px;font-size:13px}
+.selection{border-top:1px solid var(--line);padding-top:14px;margin:16px 0 0;font-size:14px}
+#visitRows .visit-input{margin:10px 0}
+.stop-fields{align-items:end;gap:10px}
+.stop-fields label{flex:1;min-width:95px}
+.stop-fields input{padding:6px}
+#visitRows summary{cursor:pointer;overflow-wrap:anywhere;color:var(--brand-dark);font-weight:600}
+#visitRows .two{margin:10px 0}
+.stop-head{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-bottom:7px}
+.stop-head b{flex:1;overflow-wrap:anywhere}
+#demoOrigin{font-size:13px;margin-top:10px}
+#timeLedger{background:var(--brand-soft);border-radius:12px;padding:16px;margin:0 0 18px;font-size:14px}
+#timeLedger .strip{display:flex;border-radius:8px;overflow:hidden;height:10px;margin:12px 0}
+#timeLedger .keys{display:flex;gap:6px 16px;flex-wrap:wrap}
+#timeLedger i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.visit-day .road{font-size:13px;color:#52695e}
+.visit-day .stop{font-weight:600;color:var(--brand-dark)}
+.visit-day .wait{color:#935711}
+@media(max-width:520px){.stop-fields label{min-width:78px}.stop-fields input{font-size:13px;padding:5px 2px}.stop-head{flex-wrap:wrap}.stop-head b{min-width:100px}}
+
+/* Interactive map and local travel preferences */
+#mapBox,#transitSettings,#manualBox{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f7faf8}
+#mapBox summary,#manualBox summary{font-size:14px;color:var(--brand-dark);cursor:pointer;font-weight:600}
+#mapBox summary span{float:right;color:var(--muted);font-size:12px;font-weight:400}
+#pickMap{height:310px;margin-top:10px;border-radius:9px;isolation:isolate;background:#e2ece9;z-index:0}
+#pickMap .point-pin{border-radius:50%;background:#fff;border:2px solid var(--brand);color:var(--brand);font:bold 15px/22px sans-serif;text-align:center;box-shadow:0 2px 6px #143a2b38}
+#pickMap .picked{background:var(--brand);color:#fff;border-color:#fff}
+#pickMap .base{background:#995420;color:white;border-color:white}
+#pickMap .found{color:#285da2;border-color:#285da2}
+.map-hint,.hours-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;font-size:13px}
+.map-hint button,.point-menu button{padding:5px 8px;white-space:nowrap;font-size:13px}
+.point-menu small{display:block;padding:7px 0}
+.point-menu button+button{margin-left:6px}
+.hours-row{align-items:baseline;flex-wrap:wrap}
+.hours-note{font-size:12px;overflow-wrap:anywhere;color:#425854}
+#transitSettings .two{margin-top:10px}
+.manual-leg{display:grid;gap:7px;grid-template-columns:minmax(82px,1fr) minmax(0,2fr);margin:12px 0}
+.manual-leg b{grid-column:1/-1;font-size:14px;overflow-wrap:anywhere}
+#stopTransit{margin:10px 0}
+@media(max-width:500px){#mapBox summary span{display:none}#pickMap{height:270px}}

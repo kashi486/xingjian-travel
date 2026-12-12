@@ -1,0 +1,95 @@
+'use strict';
+// One directed table per city, shared by every generation. Only coordinates leave the page.
+const TripRoutes = (() => {
+ const providers={
+  car:'https://router.project-osrm.org/table/v1/driving/',
+  walk:'https://routing.openstreetmap.de/routed-foot/table/v1/foot/'
+ };
+ const key=p=>p.lon.toFixed(6)+','+p.lat.toFixed(6);
+ const valid=p=>Number.isFinite(p?.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
+ const cache=new Map();
+ let nextRequest=0;
+ async function read(url,headers={}){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+  try{
+   const res=await fetch(url,{signal:controller.signal,credentials:'omit',headers});
+   if(res.ok)return await res.json();
+   throw Error('HTTP '+res.status);
+  }finally{clearTimeout(timer)}
+ }
+ async function search(city,term){
+  const url=new URL('https://photon.komoot.io/api/');
+  url.searchParams.set('q',city+' '+term);
+  url.searchParams.set('limit','8');
+  const {features}=await read(url,{'Accept-Language':'zh-CN,zh'});
+  return features.map(f=>{
+   const a=f.properties,[lon,lat]=f.geometry.coordinates;
+   const address=[a.state,a.city,a.district,a.street,a.housenumber].filter(Boolean).join(' ');
+   const type={N:'node',W:'way',R:'relation'}[a.osm_type];
+   return {lat,lon,name:a.name,address,osm:type&&Number.isSafeInteger(a.osm_id)?type+'/'+a.osm_id:null};
+  }).filter(p=>valid(p)&&p.name);
+ }
+ async function table(points,mode){
+  const coordinates=points.map(key),url=providers[mode]+coordinates.join(';')+'?annotations=duration,distance';
+  if(cache.has(url))return cache.get(url);
+  await new Promise(r=>setTimeout(r,Math.max(0,nextRequest-Date.now())));
+  nextRequest=Date.now()+1100;
+  let data;
+  try{data=await read(url)}catch{throw Error('路网服务暂时无法连接，请重试，或手动选择离线估算。')}
+  if(data.code!=='Ok')throw Error('未取得路网数据，请检查地点或更换出行方式。');
+  const snap=points.map((p,i)=>{
+   const d=data.sources?.[i]?.distance;
+   if(!Number.isFinite(d)||d<0||d>500)throw Error(p.name+' 距可用道路过远或定位失败，请改选入口或切换出行方式。');
+   return Math.round(d);
+  });
+  const edges=points.map((p,i)=>points.map((q,j)=>{
+   if(i===j)return {time:0,km:0};
+   const seconds=data.durations?.[i]?.[j],metres=data.distances?.[i]?.[j];
+   if(!Number.isFinite(seconds)||seconds<=0||!Number.isFinite(metres)||metres<=0)return null;
+   return {time:Math.ceil(seconds/60),km:metres/1000};
+  }));
+  const result={index:Object.fromEntries(coordinates.map((id,i)=>[id,i])),edges,snap,at:new Date().toISOString()};
+  if(cache.size>=16)cache.delete(cache.keys().next().value);
+  cache.set(url,result);
+  return result;
+ }
+ async function prepare(s,c,mode,progress=()=>{},options={}){
+  const transit=mode==='transit'||mode==='manual';
+  if(!transit&&!Object.hasOwn(providers,mode)&&mode!=='offline')throw Error('请选择通勤方式。');
+  const routing={mode:mode==='offline'?'car':mode,source:mode==='offline'?'offline':'OSRM',tables:{}};
+  const groups=[];
+  for(const [id,city] of Object.entries(c.cities)){
+   const visits=c.visits.filter(p=>p.cityId===id);
+   if(!visits.length)continue;
+   const rows=[...s.hotels,...(s.hotelStays||[])].filter(h=>h.city===id);
+   const hotels=rows.filter(valid);
+   if(!hotels.length)throw Error(city.name+' 需要酒店位置，请在生成区补充酒店坐标或搜索酒店。');
+   if(s.mode==='demo'&&!city.demoBase&&!Object.hasOwn(TravelMOEA.PLACES,city.name.replace(/市$/,'')))
+    throw Error(city.name+' 没有内置示例位置。请搜索酒店并设为示例住宿点。');
+   if(mode==='offline')continue;
+   const points=[...new Map([...hotels,...visits].map(p=>[key(p),p])).values()];
+   if(points.length>100)throw Error(city.name+' 的酒店和景点合计超过 100 个，请减少候选。');
+   groups.push({id,city,points,visits,hotels});
+  }
+  if(transit){
+   const adapter=typeof module==='object'&&module.exports?require('./transit.js'):Transit;
+   const tables=mode==='manual'?adapter.entered(groups):groups.length?await adapter.prepare(groups,c,progress,options):{};
+   return {mode:'transit',source:mode==='manual'?'manual':'AMap',tables};
+  }
+  for(const [i,g] of groups.entries()){
+   progress('正在查询 '+g.city.name+' 的'+(mode==='walk'?'步行':'驾车')+'路线 · '+(i+1)+' / '+groups.length);
+   const t=await table(g.points,mode);
+   const edge=(a,b)=>t.edges[t.index[key(a)]][t.index[key(b)]];
+   for(const p of g.visits){
+    for(const h of g.hotels){
+     if(!edge(h,p)||!edge(p,h))throw Error(h.name+' 与 '+p.name+' 之间缺少往返路线，请更换位置或交通方式。');
+    }
+    for(const q of g.visits)if(!edge(p,q))throw Error(p.name+' 到 '+q.name+' 无可用路线，请更换位置或交通方式。');
+   }
+   routing.tables[g.id]=t;
+  }
+  return routing;
+ }
+ return {search,prepare,valid,key};
+})();
+if(typeof module==='object'&&module.exports)module.exports=TripRoutes;

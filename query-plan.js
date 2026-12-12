@@ -24,7 +24,7 @@ function checkTask(t){
  for(const [k,v] of Object.entries({flexType:'1',cityId:c.id,provinceId:'0',districtId:'0',countryId:'1',checkin:t.checkIn,checkout:t.checkOut}))url.searchParams.set(k,v);
  return {type:'hotel',city:t.city,cityName:t.cityName,cityId:c.id,checkIn:t.checkIn,checkOut:t.checkOut,url:url.href};
 }
-function build({home,start,end,stations}){
+function build({home,start,end,stations,includeFlex=false}){
  date(start);date(end);if(end<start)throw Error('假期结束日期不能早于开始日期');
  if(!stations?.length||stations.length>8)throw Error('请选择1至8个目的地');
  const all=[home,...stations];
@@ -35,6 +35,15 @@ function build({home,start,end,stations}){
  for(let i=0;i<order.length-1;i++){
   const a=order[i],b=order[i+1];tasks.push(checkTask({type:'flight',from:a.id,to:b.id,fromName:a.name,toName:b.name,fromCode:city(a.name).code,toCode:city(b.name).code,date:i===0?stations[0].arrivalDate:stations[i-1].departureDate}));
   if(i<stations.length){const s=stations[i];tasks.push(checkTask({type:'hotel',city:s.id,cityName:s.name,cityId:city(s.name).id,checkIn:s.arrivalDate,checkOut:s.departureDate}));}
+ }
+ if(includeFlex){
+  const days=Math.min(Math.floor((Date.parse(end)-Date.parse(stations.at(-1).departureDate))/86400000),...stations.map(s=>s.flex??0));
+  if(!Number.isInteger(days)||days<0||days>7)throw Error('请检查可推迟天数');
+  if(tasks.length*(days+1)>24)throw Error('展开日期后超过扩展的24项上限，请缩短可推迟范围或分批导入快照。');
+  const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+  const base=tasks.slice();
+  for(let n=1;n<=days;n++)for(const t of base)tasks.push(checkTask(t.type==='flight'?
+    {...t,date:shift(t.date,n)}:{...t,checkIn:shift(t.checkIn,n),checkOut:shift(t.checkOut,n)}));
  }
  return {tasks};
 }

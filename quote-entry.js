@@ -5,7 +5,7 @@ const quotePanel=document.createElement('section');quotePanel.className='card qu
 quotePanel.innerHTML=`<div class="title"><h2>每次查到的报价，直接录入</h2><span>本机保存 · 人工核对</span></div><p class="hint">首次保存会切换到独立的实际报价数据集，清除本次优化中的全部演示价格。报价只保存在此浏览器中；可下载备份，不会自动上传。仅按录入的日期使用，不向其他日期推算。</p>
 <div class="form two"><label>报价类型<select id="qType"><option value="flight">机票</option><option value="hotel">酒店整段住宿</option></select></label><label>来源<select id="qProvider"><option>携程</option><option>航旅纵横</option><option>其他人工查询来源</option></select></label><label>采集时间<input id="qTime" type="datetime-local"></label><label>来源链接（可选）<input id="qUrl" type="url" placeholder="https://…"></label></div>
 <div id="qFlight" class="form two"><label>出发城市<select id="qFrom"></select></label><label>到达城市<select id="qTo"></select></label><label>起飞时间<input id="qDeparture" type="datetime-local"></label><label>到达时间<input id="qArrival" type="datetime-local"></label><label>航班号<input id="qNumber" maxlength="300" placeholder="填写报价页完整航班号；中转请列出各段"></label><label>航空公司<input id="qAirline" maxlength="300" placeholder="照录报价页航空公司名称；不按航班号猜测"></label><label>中转次数<input id="qConnections" type="number" min="0" max="2" value="0"></label></div>
-<div id="qHotel" class="form two" hidden><label>入住城市<select id="qCity"></select></label><label>酒店全名<input id="qHotelName" maxlength="300" placeholder="照录完整名称，包含分店名称"></label><label>房型（可选）<input id="qRoomType" maxlength="300" placeholder="填写该报价对应的完整房型"></label><label>入住日期<input id="qCheckIn" type="date"></label><label>退房日期<input id="qCheckOut" type="date"></label></div>
+<div id="qHotel" class="form two" hidden><label>入住城市<select id="qCity"></select></label><label>酒店全名<input id="qHotelName" maxlength="300" placeholder="照录完整名称，包含分店名称"></label><label>房型（可选）<input id="qRoomType" maxlength="300" placeholder="填写该报价对应的完整房型"></label><label>纬度（WGS84，选填）<input id="qLat" type="number" step="any" min="-90" max="90"></label><label>经度（选填）<input id="qLon" type="number" step="any" min="-180" max="180"></label><label>入住日期<input id="qCheckIn" type="date"></label><label>退房日期<input id="qCheckOut" type="date"></label></div>
 <div class="form two"><label id="qPriceLabel">含税总价 / 元<input id="qPrice" type="number" min="0" step="0.01" placeholder="请输入实际查到的总价"></label><label>人数、房间及行李口径<input id="qBasis" placeholder="例如：1成人、含所需行李；酒店1间房"></label></div>
 <label>网页原文或本次查询内容（可选，留存核对）<textarea id="qRaw" maxlength="5000" placeholder="直接粘贴本次获得的内容；不会自动猜测其中的航班、日期或价格"></textarea></label><label class="check"><input type="checkbox" id="qConfirmed">我已核对日期、总价与所需人数/房间/行李口径；所有录入报价的口径一致。</label>
 <div class="actions"><button id="qSave">保存这条报价</button><button id="qBackup">下载实际报价备份</button><button id="qRestore">恢复本机报价</button></div><p class="message" id="qMessage" role="status" aria-live="polite"></p><div id="qList"></div>`;
@@ -28,6 +28,11 @@ $('qSave').onclick=()=>{if(busy)return;try{
  const id='manual-'+crypto.randomUUID();const provenance={provider:$('qProvider').value,capturedAt:captured,sourceUrl:link,basis:need('qBasis'),rawText:$('qRaw').value,userConfirmed:true};let item;
  if(type==='flight'){const departure=need('qDeparture').replace('T',' '),arrival=need('qArrival').replace('T',' ');if(arrival<=departure)throw Error('到达时间必须晚于起飞时间');item={id,from:$('qFrom').value,to:$('qTo').value,departure,arrival,price,connections:Number($('qConnections').value),number:need('qNumber'),airline:need('qAirline'),provenance};}
  if(type==='hotel'){const checkIn=need('qCheckIn'),checkOut=need('qCheckOut');if(checkOut<=checkIn)throw Error('退房日期必须晚于入住日期');item={id,city:$('qCity').value,hotel:id,name:need('qHotelName'),roomType:$('qRoomType').value.trim()||null,checkIn,checkOut,totalPrice:price,provenance};}
+ if(type==='hotel'&&($('qLat').value||$('qLon').value)){
+  const lat=$('qLat').valueAsNumber,lon=$('qLon').valueAsNumber;
+  if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))throw Error('请同时填写有效经纬度，或两项都留空。');
+  Object.assign(item,{lat,lon});
+ }
  const old=snapshot;try{if(!snapshot.manual&&!snapshot.automatic)snapshot={schema:1,mode:'imported',manual:true,source:'用户手动录入（非实时接口）',capturedAt:captured,currency:'CNY',timezone:'Asia/Shanghai',cities:currentCities(),flights:[],hotels:[],hotelStays:[],activities:[]};else{snapshot=structuredClone(snapshot);snapshot.manual=true;}syncManualCities();const key=type==='flight'?'flights':'hotelStays';snapshot[key]??=[];snapshot[key].push(item);snapshot.capturedAt=captured;TravelGA.validate(snapshot);}catch(e){snapshot=old;throw e;}
  homeRegion();rules();invalidate();manualBadge();writeLocal();$('qMessage').className='message';$('qMessage').textContent='已保存。只使用已录入的实际报价；缺少航段或住宿时会提示数据不足。餐饮与当地交通等费用请在对应城市的预计当地支出中填写。';$('qPrice').value='';$('qConfirmed').checked=false;$('qTime').value=qNow();
  }catch(e){$('qMessage').className='message error';$('qMessage').textContent=e.message;}};
@@ -38,3 +43,5 @@ $('qType').onchange();quoteOptions();if(stations.length)$('qTo').value=stations[
 const baseSetup=setup;setup=function(){baseSetup();quoteOptions();quoteList();};
 try{if(localStorage.getItem(quoteKey))$('qMessage').textContent='本机有已保存的报价，可点击“恢复本机报价”继续。';}catch{}
 quotePanel.addEventListener('focusin',e=>{if(e.target.tagName==='SELECT')quoteOptions();});
+
+for(const id of ['qHotelName','qCity'])$(id).addEventListener('input',()=>{$('qLat').value=$('qLon').value='';});

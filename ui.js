@@ -60,7 +60,7 @@
     }
   }
 
-  // 4. 第 3 步里的价格来源也属于设置：修改时与第 1 步一样提示重新生成。
+  // 4. 第 4 步里的价格来源也属于设置：修改时与第 1 步一样提示重新生成。
   byId('step3').addEventListener('change', e => {
     if (e.target.id === 'priceSource') setup.dispatchEvent(new Event('change'));
   });
@@ -121,7 +121,7 @@
       set('qConnections', '0');
     } else {
       set('qCity', t.city); set('qCheckIn', t.checkIn); set('qCheckOut', t.checkOut);
-      set('qHotelName', checkout?.name || ''); set('qRoomType', checkout?.roomType || '');
+      set('qLat','');set('qLon','');set('qHotelName', checkout?.name || ''); set('qRoomType', checkout?.roomType || '');
       if (checkout) {
         set('qPrice',checkout.totalPrice);
         set('qRaw','');
@@ -250,8 +250,8 @@
 
   // 8. 顶部步骤导航高亮当前所在步骤。
   const links = [...document.querySelectorAll('[data-nav]')];
-  // 取视口中间那条线所在的步骤；结果区算作第 3 步。
-  const sections = [['step1', 'step1'], ['step2', 'step2'], ['step3', 'step3'], ['itineraryResult', 'step3']].map(([id, nav]) => [byId(id), nav]);
+  // 取视口中间那条线所在的步骤；结果区算作第 4 步。
+  const sections = [['step1', 'step1'], ['places', 'places'], ['step2', 'step2'], ['step3', 'step3'], ['itineraryResult', 'step3']].map(([id, nav]) => [byId(id), nav]);
   let ticking = false;
   function markStep() {
     ticking = false;
@@ -261,8 +261,8 @@
       const box = el.getBoundingClientRect();
       if (!box.height) continue;
       const d = box.top > line ? box.top - line : box.bottom < line ? line - box.bottom : 0;
-      // 第 1 步在左栏且很长，会和右栏并排；看到第 3 步或结果时以第 3 步为准。
-      if (d < distance || (d === distance && nav === 'step3')) { distance = d; active = nav; }
+      // 第 1 步在左栏且很长，会和右栏并排；看到第 4 步或结果时以第 4 步为准。
+      if (d < distance || (d === distance && nav !== 'step1')) { distance = d; active = nav; }
     }
     for (const link of links) link.classList.toggle('active', link.dataset.nav === active);
   }
