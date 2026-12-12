@@ -3,30 +3,10 @@ const PickMap=(()=>{
  let map,layer,state,shownCity,found=[],revision=0,pending;
  const box=$('mapBox'),note=$('mapNote');
  const xy=p=>[p.lat,p.lon];
- let loading;
- function loadScript(src){
-  return new Promise((ok,fail)=>{
-   const script=document.createElement('script');
-   script.src=src;script.onload=ok;script.onerror=fail;document.head.append(script);
-  });
- }
- async function loadMap(){
-  if(!window.L)await loadScript('leaflet.js');
-  if(!window.maplibregl)await loadScript('maplibre-gl.js');
-  if(!L.maplibreGL)await loadScript('leaflet-maplibre-gl.js');
- }
  function init(){
   map=L.map('pickMap',{scrollWheelZoom:false,zoomControl:true,worldCopyJump:true,minZoom:3,maxZoom:19});
   map.attributionControl.setPrefix(false);
-  map.attributionControl.addAttribution('<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OSM</a>');
-  map.whenReady(()=>{
-   try{
-    const base=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attributionControl:false,interactive:false}).addTo(map);
-    const gl=base.getMaplibreMap();
-    gl.on('error',()=>{note.textContent='部分底图加载失败，请检查网络或改用搜索。'});
-    gl.on('idle',()=>{$('pickMap').dataset.ready='true'});
-   }catch{note.textContent='请启用浏览器硬件加速，或改用搜索选点。'}
-  });
+  MapBase.attach(map);
   layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(!busy&&state?.city)popup({lat:+e.latlng.lat.toFixed(6),lon:+e.latlng.wrap().lng.toFixed(6),name:''})});
  }
@@ -97,8 +77,8 @@ const PickMap=(()=>{
   if(!box.open)return;
   if(!map){
    note.textContent='正在加载地图…';
-   try{await (loading??=loadMap())}
-   catch{loading=null;note.textContent='地图库加载失败，收起再展开可重试。';return}
+   try{await MapBase.load('leaflet.js')}
+   catch{note.textContent='地图库加载失败，收起再展开可重试。';return}
    if(!box.open)return;
    if(!map)init();
   }

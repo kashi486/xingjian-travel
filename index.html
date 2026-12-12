@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20261212e">
+<link rel="stylesheet" href="style.css?v=20261212f">
 </head>
 <body>
 <header class="topbar">
@@ -109,6 +109,16 @@
         <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace">在线搜索</button></div>
         <details id="mapBox">
           <summary>在地图上选点 <span>拖动、缩放或点击地图</span></summary>
+          <div class="map-tools">
+            <select id="mapEngine" aria-label="底图模式">
+              <option value="auto">自动选择底图</option>
+              <option value="canvas">兼容地图 · 无需 WebGL</option>
+              <option value="raster">标准地图 · OpenStreetMap</option>
+              <option value="gl">高清地图 · WebGL</option>
+            </select>
+            <button id="retryMap" type="button">重新加载</button>
+          </div>
+          <small id="mapStatus" role="status"></small>
           <div id="pickMap" aria-label="目的地选点地图"></div>
           <div class="map-hint"><small id="mapNote"></small><button type="button" id="fitPlaces">查看全城</button></div>
         </details>
@@ -131,7 +141,7 @@
           <p class="tip">先点生成行程，系统会按当前酒店和景点列出双向路段。根据地图填写含步行、换乘和候车的总分钟，再点生成。</p>
           <div id="manualEdges"></div></details>
         <p class="tip" id="routePrivacy"></p>
-        <p class="tip">展开地图会向 OpenFreeMap 请求底图。地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
+        <p class="tip">展开地图会向 OpenFreeMap 或 OpenStreetMap 请求底图。地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
       </section>
       <!-- 第 3 步：选择报价来源 -->
       <section class="step card" id="step2" aria-labelledby="step2Title">
@@ -224,6 +234,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212d"></script><script src="moea.js?v=20261212d"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212d"></script><script src="transit.js"></script><script src="routes.js?v=20261212d"></script><script src="hours.js"></script><script src="pick-map.js"></script><script src="picker.js?v=20261212d"></script><script src="preferences.js?v=20261212d"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
+<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212d"></script><script src="moea.js?v=20261212d"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212d"></script><script src="transit.js"></script><script src="routes.js?v=20261212d"></script><script src="hours.js"></script><script src="map-base.js?v=20261212f"></script><script src="pick-map.js?v=20261212f"></script><script src="picker.js?v=20261212d"></script><script src="preferences.js?v=20261212d"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
 </body>
 </html>
