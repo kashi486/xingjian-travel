@@ -48,7 +48,7 @@ main{max-width:1180px;margin:0 auto;padding:0 20px}
 .howto span{font-size:13px;color:var(--muted)}
 
 /* 按钮 */
-button,.filebutton,.ghost{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-strong);background:#fff;color:var(--brand-dark);padding:8px 14px;border-radius:var(--radius-sm);font:inherit;font-size:14px;text-decoration:none;transition:background .15s,border-color .15s}
+button,.filebutton,.ghost,.primary{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line-strong);background:#fff;color:var(--brand-dark);padding:8px 14px;border-radius:var(--radius-sm);font:inherit;font-size:14px;text-decoration:none;transition:background .15s,border-color .15s}
 button:hover,.filebutton:hover,.ghost:hover{background:#f2f6f3;border-color:#b9c7bd}
 button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(31,122,92,.35);outline-offset:2px}
 button:disabled{opacity:.45;cursor:not-allowed}
@@ -56,6 +56,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .primary:hover{background:var(--brand-dark);border-color:var(--brand-dark)}
 .big{padding:12px 22px;font-size:15px;border-radius:11px}
 .ghost{background:transparent}
+.hero-actions .primary{background:var(--brand-dark);border-color:var(--brand-dark);color:#fff;font-weight:700}
+.hero-actions .primary:is(:hover,:focus-visible,:active){background:#104b39;border-color:#104b39}
 .filebutton input{display:none}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 
