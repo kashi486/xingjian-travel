@@ -107,7 +107,7 @@ const MapBase=(()=>{
    const preferCanvas=choice==='canvas'||(choice==='auto'&&windows);
    const gl=!preferCanvas&&choice!=='raster'&&supportsGL();
    const order=choice==='raster'?['raster','canvas']:gl?['gl','raster','canvas']:['canvas','raster'];
-   const preferAmap=choice==='amap'||choice==='auto'&&Domestic.enabled();
+   const preferAmap=host.dataset.international!=='true'&&(choice==='amap'||choice==='auto'&&Domestic.enabled());
    if(preferAmap&&Domestic.key())order.unshift('amap');
    const queue=order.filter(k=>online||k!=='raster');
    async function next(){

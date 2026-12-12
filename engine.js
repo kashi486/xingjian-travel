@@ -1,6 +1,7 @@
 'use strict';
 // All prices in the demo are synthetic. Optimization always uses a fixed snapshot.
 const TravelGA=(()=>{
+ const world=typeof module==='object'&&module.exports?require('./international.js'):TravelWorld;
  const DAY=86400000, H=3600000;
  const stamp=(date,hour)=>Date.parse(date+'T00:00:00Z')+hour*H;
  const date=t=>new Date(t).toISOString().slice(0,10);
@@ -26,18 +27,30 @@ const TravelGA=(()=>{
  }
  function validate(s){
   if(!s||!Array.isArray(s.cities)||s.cities.length<2||s.cities.length>9)throw Error('快照需包含2—9座城市（含出发地）');
-  if(s.schema!==1||s.currency!=='CNY'||s.timezone!=='Asia/Shanghai')throw Error('本版支持 schema=1、CNY、Asia/Shanghai；暂不支持跨时区行程');
+  if(s.schema!==1||s.currency!=='CNY')throw Error('请使用 schema=1 和人民币 CNY 报价');
+  const international=world.international(s.cities);
+  if(international&&s.mode==='demo')throw Error('境外行程请使用实际报价，不能套用国内示例价格。');
+  if(s.timezone!==(international?'city-local':'Asia/Shanghai')||s.cities.some(c=>(international||c.timezone!=null)&&c.timezone!==world.zone(c.name)))
+   throw Error('请核对快照时区。境外行程用 city-local，城市需标明 Asia/Shanghai 或 Asia/Tokyo，航班按起降城市当地时间填写。');
   if(!s.source||!s.capturedAt||!['demo','imported'].includes(s.mode))throw Error('请提供来源、采集时间和 mode（demo 或 imported）');
   const ids=s.cities.map(c=>c.id);if(new Set(ids).size!==ids.length)throw Error('城市编号不能重复');
   if(s.cities.some(c=>!c.name||typeof c.id!=='string'||!Number.isFinite(c.x)||!Number.isFinite(c.y)))throw Error('城市需有 id、name 和示意坐标 x/y');
   if(!Array.isArray(s.flights)||!Array.isArray(s.hotels)||s.flights.length>50000||s.hotels.length>50000)throw Error('航班、酒店数组缺失或过大');
   if(s.activities!==undefined&&(!Array.isArray(s.activities)||s.activities.length>50000))throw Error('旧活动费用数组无效或过大');
-  const validTime=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(x)&&Number.isFinite(Date.parse(x.replace(' ','T')+'Z'));
+  for(const rows of [s.flights,s.hotels,s.hotelStays,s.activities]){
+   if(Array.isArray(rows)&&rows.some(q=>q.currency!=null&&q.currency!=='CNY'||q.provenance?.currency!=null&&q.provenance.currency!=='CNY'))
+    throw Error('所有报价均须为人民币 CNY，不能把日元直接计入预算。');
+  }
+  const names=Object.fromEntries(s.cities.map(c=>[c.id,c.name]));
+  const utcWall=x=>Date.parse(x.replace(' ','T')+'Z');
+  const elapsed=f=>world.flightMinutes(names[f.from],names[f.to],utcWall(f.departure),utcWall(f.arrival));
+  const validTime=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(x)&&Number.isFinite(utcWall(x))&&clock(utcWall(x))===x;
   const money=x=>Number.isFinite(x)&&x>=0;
   const optionalText=x=>x===undefined||x===null||typeof x==='string'&&x.length<=300;
   if(s.flights.some(f=>!optionalText(f.number)||!optionalText(f.airline)))throw Error('航班号、航空公司必须是文本且不超过300字');
   if(s.hotels.some(h=>!optionalText(h.roomType))||(Array.isArray(s.hotelStays)&&s.hotelStays.some(h=>!optionalText(h.roomType))))throw Error('酒店房型必须是文本且不超过300字');
-  if(s.flights.some(f=>!ids.includes(f.from)||!ids.includes(f.to)||f.from===f.to||!validTime(f.departure)||!validTime(f.arrival)||f.arrival<=f.departure||!money(f.price)||!Number.isInteger(f.connections)||f.connections<0))throw Error('航班字段无效：检查城市、时间、总价和中转次数');
+  if(s.flights.some(f=>!ids.includes(f.from)||!ids.includes(f.to)||f.from===f.to||!validTime(f.departure)||!validTime(f.arrival)||elapsed(f)<=0||!money(f.price)||!Number.isInteger(f.connections)||f.connections<0))throw Error('航班字段无效：检查城市、时间、总价和中转次数');
+  if(international&&s.flights.some(f=>f.departure.slice(0,10)!==f.arrival.slice(0,10)))throw Error('当前境外行程只支持两地当地日期相同的航班，请更换跨日航班。');
   if(s.hotels.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.date)||!money(h.price)))throw Error('酒店字段无效');
   if(s.hotelStays!==undefined&&(!Array.isArray(s.hotelStays)||s.hotelStays.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.checkIn)||!/^\d{4}-\d\d-\d\d$/.test(h.checkOut)||h.checkOut<=h.checkIn||!money(h.totalPrice))))throw Error('整段酒店报价无效');
   const keys=s.hotels.map(h=>[h.city,h.hotel,h.date].join('|'));if(new Set(keys).size!==keys.length)throw Error('同一酒店同一晚只能有一个可比报价');
@@ -69,8 +82,16 @@ const TravelGA=(()=>{
    if(!candidates.length)return fail(`${lookup[current].name}→${lookup[target].name} ${departDate}：无符合离店、中转及到达时间限制的航班`);
    const f=candidates[g.flight[leg]%candidates.length];
    const leave=f.dep-(c.ground+c.buffer)*H,reach=f.arr+c.ground*H;
-   transport+=(reach-leave)/H;cost=moneySum(cost,f.price);air=moneySum(air,f.price);
-   legs.push({...f,optionCount:candidates.length,leave:clock(leave),reach:clock(reach),doorHours:(reach-leave)/H});
+   // Leave/reach remain local wall clocks for curfews, lodging, ACO and fatigue.
+   // Only elapsed travel time crosses the zone boundary.
+   const fromName=lookup[current].name,toName=lookup[target].name;
+   const doorHours=world.flightMinutes(fromName,toName,leave,reach)/60;
+   const localTimes=world.city(fromName)||world.city(toName)?{
+    departureZone:world.zone(fromName),arrivalZone:world.zone(toName),
+    flightMinutes:world.flightMinutes(fromName,toName,f.dep,f.arr)
+   }:{};
+   transport+=doorHours;cost=moneySum(cost,f.price);air=moneySum(air,f.price);
+   legs.push({...f,optionCount:candidates.length,leave:clock(leave),reach:clock(reach),doorHours,...localTimes});
    if(target===c.home){now=reach;break;}
    const rule=c.cities[target], nights=g.nights[target],endDate=date(reach+nights*DAY);
    if(rule.arrivalDate){

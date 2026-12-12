@@ -71,6 +71,7 @@ const PickMap=(()=>{
    shownCity=signature;map.closePopup();const id=++revision;
    note.textContent='点击标记或地图空白处添加地点。数字表示选点顺序，最终顺序见行程。';
    if(bounds.length)map.fitBounds(bounds,{padding:[36,38],maxZoom:15,animate:false});
+   else if(TravelWorld.city(city.name))map.setView(TravelWorld.city(city.name).center,12);
    else{
     map.setView([34,108],4);
     TripRoutes.search('',city.name).then(matches=>{
@@ -83,7 +84,12 @@ const PickMap=(()=>{
  }
  function update(data){
   if(state?.cityKey!==data.cityKey){pending=null;found=[];shownCity='';revision++;map?.closePopup()}
-  state=data;draw();
+  const host=$('pickMap'),abroad=!!TravelWorld.city(data.cityKey);
+  const switched=(host.dataset.international==='true')!==abroad;
+  host.dataset.international=String(abroad);
+  state=data;
+  if(map&&switched)restart();
+  draw();
  }
  function results(points){
   found=points;revision++;draw();

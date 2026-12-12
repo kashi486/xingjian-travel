@@ -1,6 +1,7 @@
 'use strict';
 // One directed table per city, shared by every generation. Only coordinates leave the page.
 const TripRoutes = (() => {
+ const world=typeof module==='object'&&module.exports?require('./international.js'):globalThis.TravelWorld;
  const providers={
   car:'https://router.project-osrm.org/table/v1/driving/',
   walk:'https://routing.openstreetmap.de/routed-foot/table/v1/foot/'
@@ -19,7 +20,16 @@ const TripRoutes = (() => {
  }
  async function search(city,term,kind=''){
   let reason='';
-  if(typeof Domestic!=='undefined'&&Domestic.enabled()){
+  const area=world?.city(city||term);
+  if(area&&kind!=='hotel'){
+   const q=term.trim().toLowerCase();
+   const matches=area.spots.filter(([name])=>!q||name.includes(q)||world.localName(city,name).includes(q));
+   if(matches.length){
+    const local=matches.map(([name,lat,lon])=>({name,lat,lon,address:area.local+' · '+world.localName(city,name)}));
+    local.notice='常去景点';return local;
+   }
+  }
+  if(!area&&typeof Domestic!=='undefined'&&Domestic.enabled()){
    try{
     const points=city?await Domestic.places(city,term,kind):await Domestic.center(term);
     if(points.length)return points;
@@ -32,12 +42,21 @@ const TripRoutes = (() => {
  }
  async function photon(city,term,kind=''){
   const url=new URL('https://photon.komoot.io/api/');
-  url.searchParams.set('q',(city+' '+term).trim());
+  const area=world?.city(city||term);
+  if(area){
+   url.searchParams.set('q',(area.local+' '+(city?world.localName(city,term):'')).trim());
+   url.searchParams.set('bbox',area.bounds.join(','));
+   url.searchParams.set('lat',area.center[0]);url.searchParams.set('lon',area.center[1]);
+  }else url.searchParams.set('q',(city+' '+term).trim());
   url.searchParams.set('limit',kind?'30':'8');
   const tags=kind==='hotel'?['tourism:hotel','tourism:guest_house']:kind==='spot'?['tourism:attraction','tourism:museum','tourism:viewpoint','historic:monument','leisure:park']:[];
   for(const tag of tags)url.searchParams.append('osm_tag',tag);
   const {features}=await read(url,{'Accept-Language':'zh-CN,zh'});
-  return features.filter(({properties:a})=>{
+  return features.filter(({properties:a,geometry})=>{
+   if(area){
+    const [lon,lat]=geometry.coordinates;
+    return (!a.countrycode||a.countrycode.toUpperCase()===area.iso)&&world.within(area,{lon,lat});
+   }
    if(!city)return true;
    if(a.countrycode&&a.countrycode!=='CN')return false;
    const names=[a.state,a.city,a.county,a.district].filter(Boolean);
@@ -84,6 +103,8 @@ const TripRoutes = (() => {
    if(!visits.length)continue;
    const rows=[...s.hotels,...(s.hotelStays||[])].filter(h=>h.city===id);
    const hotels=rows.filter(valid);
+   const area=world?.city(city.name);
+   if(area&&[...hotels,...visits].some(p=>!world.within(area,p)))throw Error(city.name+' 有坐标超出当前选点范围，请核对酒店和景点位置。');
    if(!hotels.length)throw Error(city.name+' 需要酒店位置，请在生成区补充酒店坐标或搜索酒店。');
    if(s.mode==='demo'&&!city.demoBase&&!Object.hasOwn(TravelMOEA.PLACES,city.name.replace(/市$/,'')))
     throw Error(city.name+' 没有内置示例位置。请搜索酒店并设为示例住宿点。');
@@ -92,12 +113,14 @@ const TripRoutes = (() => {
    if(points.length>100)throw Error(city.name+' 的酒店和景点合计超过 100 个，请减少候选。');
    groups.push({id,city,points,visits,hotels});
   }
+  const abroad=groups.some(g=>world?.city(g.city.name));
+  if(abroad&&mode==='transit')throw Error('日本暂不支持高德公交，请手填公交时间或选择其他通勤方式。');
   if(transit){
    const adapter=typeof module==='object'&&module.exports?require('./transit.js'):Transit;
    const tables=mode==='manual'?adapter.entered(groups):groups.length?await adapter.prepare(groups,c,progress,options):{};
    return {mode:'transit',source:mode==='manual'?'manual':'AMap',tables};
   }
-  if(groups.length&&options.key&&options.preferAmap){
+  if(!abroad&&groups.length&&options.key&&options.preferAmap){
    const adapter=typeof module==='object'&&module.exports?require('./transit.js'):Transit;
    try{
     const tables=await adapter.prepare(groups,c,progress,{...options,mode});

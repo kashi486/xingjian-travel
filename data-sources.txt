@@ -1,9 +1,9 @@
-省市选择：仅大陆省级及市级列表；直辖市归并为同名城市。
+国内省市选择：中国大陆省级及市级列表，直辖市归并为同名城市。
 数据源：https://github.com/modood/Administrative-divisions-of-China/blob/master/dist/pc-code.json
 版本：2023-06-30。不是2026年行政区划更新保证。
 城市查询映射：https://webresource.c-ctrip.com/code/cquery/resource/address/flight/flight_new_poi_gb2312.js
 读取日期：2026-11-26；只使用公开目录中的城市代码与数字标识，不推断邻近机场。
-酒店列表参数链接按cityId、checkin、checkout生成；尚未在用户登录态核验结果页筛选值。
+酒店列表按 countryId、cityId、checkin、checkout 生成，产品页重新核对城市、酒店、日期、人数和房间数。
 城市列表可选不代表存在直飞、机票库存或已校准报价解析。
 
 2026-12-12 地图、公交与开放时间
@@ -40,3 +40,15 @@ https://www.cddfct.cn/go-c18.htm
 上述资料为核对日可见的常规时段。临时通知、延时服务、限流和节假日调整请查当日公告。
 其他地点从高德地点搜索或 ID 查询读取每周规则，必要时查 OpenStreetMap。不能确认的时段会标记待核实。
 https://lbs.amap.com/api/webservice/guide/api-advanced/newpoisearch
+
+2026-12-13 日本双城
+东京 TYO（酒店城市 228），大阪 OSA（酒店城市 219），日本 countryId 78。
+https://hotels.ctrip.com/hotel/tokyo228/ · https://hotels.ctrip.com/hotel/Osaka219/
+https://hotels.ctrip.com/international/country78/city/
+当地民用时间采用 Asia/Tokyo 和 Asia/Shanghai，当前范围内使用 UTC+9、UTC+8。跨时区实际时长与页面时长必须一致。
+日本景点、酒店标记仅供近似定位，须核对入口。日本底图按 WGS84 定位，不作中国大陆地图偏移转换。
+浅草寺本堂 https://www.senso-ji.jp/guide/guide04.html
+东京塔主展望台 https://ticket.tokyotower.co.jp/en/staff_column/
+大阪城天守阁 https://osakacastle.net/guide/
+通天阁 https://www.tsutenkaku.co.jp/annai/
+开放时间按预计游览日计算。节假日、维护和临时闭馆请以景区最新公告为准。

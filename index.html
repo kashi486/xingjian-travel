@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
-<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20261212j">
+<link rel="stylesheet" href="leaflet.css?v=20261213a"><link rel="stylesheet" href="maplibre-gl.css?v=20261213a">
+<link rel="stylesheet" href="style.css?v=20261213a">
 </head>
 <body>
 <header class="topbar">
@@ -46,6 +46,8 @@
 
         <div class="group">
           <h3>出发与返回</h3>
+          <div class="jp-start"><button id="japanRoute" type="button">日本双城 · 东京 + 大阪</button><span id="japanHelp">北京往返 · 各住 3 晚 · 仅填写路线，可改日期</span></div>
+          <p id="worldHint" class="tip" hidden></p>
           <select id="home" hidden aria-hidden="true"></select><input id="homeName" type="hidden" value="上海">
           <div id="homeEditLabel"><span class="field-heading sr-only">出发及返回城市</span><div id="homeRegion" class="two"></div></div>
           <div class="three-col">
@@ -83,7 +85,7 @@
               <label>去机场单程 (小时)<input id="ground" type="number" min="0" value="1" step="0.5"></label>
               <label>起飞前提前到 (小时)<input id="buffer" type="number" min="0" value="2" step="0.5"></label>
             </div>
-            <p class="tip">“最晚到达酒店”也适用于最后回家。中转只接受当天到达的航班。</p>
+            <p class="tip">出门与到达时间均按所在城市的当地时间。当前只安排当天起降的航班。</p>
           </div>
           <div class="group">
             <h3>行程安排</h3>
@@ -164,7 +166,7 @@
       </section>
       <!-- 第 3 步：选择报价来源 -->
       <section class="step card" id="step2" aria-labelledby="step2Title">
-        <header class="step-head"><span class="num">3</span><div><h2 id="step2Title">准备机票和酒店价格</h2><p>计算需要价格数据。第一次使用，直接用示例价格就行。</p></div></header>
+        <header class="step-head"><span class="num">3</span><div><h2 id="step2Title">准备机票和酒店价格</h2><p>计算需要价格数据。境外行程请查携程、录入实际报价或导入快照。</p></div></header>
         <div class="source-tabs" role="tablist" aria-label="价格来源">
           <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="true" data-tab="demo"><strong>示例价格</strong><span>零准备，先看看效果</span></button>
           <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong><span>自己查好价格再填进来</span></button>
@@ -181,7 +183,7 @@
             </div>
             <details class="help">
               <summary>报价数据有什么要求？</summary>
-              <p>时间统一按北京时间（Asia/Shanghai），金额统一为人民币；所有报价请按相同的人数、房间数、含税和行李口径录入。导入快照不会自动核实库存。导入模式下新增的城市，必须已有对应的航班和酒店数据。旧快照中的“活动费用”会预填为当地花费，可直接修改。</p>
+              <p>起飞和落地按对应城市的当地时间，酒店按当地日期。金额统一为人民币。所有报价请按相同的人数、房间数、含税和行李口径录入。导入快照不会自动核实库存。导入模式下新增的城市，必须已有对应的航班和酒店数据。旧快照中的“活动费用”会预填为当地花费，可直接修改。</p>
             </details>
           </div>
         </div>
@@ -254,6 +256,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212j"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212m"></script><script src="domestic.js?v=20261212m"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212j"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212j"></script><script src="picker.js?v=20261212m"></script><script src="preferences.js?v=20261212m"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212m"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212m"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212m"></script>
+<script src="international.js?v=20261213a"></script><script src="engine.js?v=20261213a"></script><script src="daily-aco.js?v=20261213a"></script><script src="moea.js?v=20261213a"></script><script src="regions.js?v=20261213a"></script><script src="query-plan.js?v=20261213a"></script><script src="intercity-example.js?v=20261213a"></script><script src="app.js?v=20261213a"></script><script src="domestic.js?v=20261213a"></script><script src="transit.js?v=20261213a"></script><script src="routes.js?v=20261213a"></script><script src="hours.js?v=20261213a"></script><script src="map-base.js?v=20261213a"></script><script src="pick-map.js?v=20261213a"></script><script src="picker.js?v=20261213a"></script><script src="preferences.js?v=20261213a"></script><script src="quote-entry.js?v=20261213a"></script><script src="quote-ingest.js?v=20261213a"></script><script src="extension-compat.js?v=20261213a"></script><script src="extension-client.js?v=20261213a"></script><script src="vision-schema.js?v=20261213a"></script><script src="screenshot-estimates.js?v=20261213a"></script><script src="screenshot-inbox.js?v=20261213a"></script><script src="ui.js?v=20261213a"></script>
 </body>
 </html>

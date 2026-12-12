@@ -26,6 +26,12 @@ const Picker=(()=>{
  function explore(term){
   const link=$('amapExplore'),city=current()?.name;
   link.hidden=!city;
+  const area=TravelWorld.city(city);
+  link.textContent=area?'在开放地图查看 ↗':'在高德查看 ↗';
+  if(area){
+   link.href='https://www.openstreetmap.org/search?'+new URLSearchParams({query:(area.local+' '+TravelWorld.localName(city,term)).trim()});
+   return;
+  }
   link.href='https://uri.amap.com/search?'+new URLSearchParams({city:city||'',keyword:term||'风景名胜',view:'map',src:'xingjian'});
  }
  function clearSearch(){
@@ -57,7 +63,14 @@ const Picker=(()=>{
   if(!city)tabs.textContent='请先在第 1 步选择目的地。';
   const name=cityName(city?.name);
   if(!name)$('amapExplore').hidden=true;
-  const spots=TravelMOEA.PLACES[name]?.spots||[];
+  const area=TravelWorld.city(name),international=TravelWorld.international(stations);
+  $('domesticSettings').parentElement.hidden=!!area;
+  const engine=$('mapEngine'),routing=$('routingMode');
+  engine.querySelector('[value=amap]').disabled=!!area;
+  if(area&&engine.value==='amap')engine.value='auto';
+  routing.querySelector('[value=transit]').disabled=international;
+  if(international&&routing.value==='transit')routing.value='car';
+  const spots=area?.spots||TravelMOEA.PLACES[name]?.spots||[];
   const own=(Array.isArray(snapshot.attractions)?snapshot.attractions:[]).filter(p=>p?.city===city?.id&&TripRoutes.valid(p)).map(p=>[p.name,p.lat,p.lon]);
   const suggestions=unique([...own,...spots].filter(([label])=>label).map(([name,lat,lon])=>({name,lat,lon})),name);
   for(const point of suggestions){
@@ -69,7 +82,7 @@ const Picker=(()=>{
    b.setAttribute('aria-pressed',String(!!row));bar.append(b);
   }
   if(city&&!suggestions.length)bar.textContent='可在线搜索景点，或手动添加坐标。';
-  if(city&&snapshot.mode==='demo'){
+  if(city&&!international&&snapshot.mode==='demo'){
    const p=bases.get(name);
    if(p)base.append('示例住宿点 · '+p.name+' ',button('取消',()=>{bases.delete(name);changed()}));
    else base.textContent=spots.length?'示例酒店位置为模拟值。搜索酒店可指定实际出发点。':'请搜索酒店，指定示例住宿点。';
@@ -82,11 +95,12 @@ const Picker=(()=>{
   $('routePrivacy').textContent=mode==='offline'?'生成时不查地图。离线直线估算不含绕行。':
    mode==='transit'?'查询会将城市、地点坐标、参考日期和时刻发送到高德。结果为参考路线，并非实时班次。':
    mode==='manual'?'手填模式不请求公交接口。勾选自动查开放时间的地点仍可能联网。':
-   Domestic.enabled()?'优先向高德查询酒店与景点间的双向路线，每批最多 100 条。超限或失败时整批改用 OSRM，结果会标明来源。':
+   !international&&Domestic.enabled()?'优先向高德查询酒店与景点间的双向路线，每批最多 100 条。超限或失败时整批改用 OSRM，结果会标明来源。':
    '生成时将所选景点和候选酒店坐标发送至 OSRM。各段按分钟向上取整，不含实时路况、停车或入口接驳。';
+  if(international)$('routePrivacy').textContent+=' 日本使用开放地图与当地时间。地铁、公交可手填各段用时。';
   const chosen=list.filter(r=>r.dataset.id===active);
   PickMap.update({city,cityKey:name,points:chosen.map(pointOf),
-   demo:snapshot.mode==='demo',base:snapshot.mode==='demo'?bases.get(name):null,
+   demo:!international&&snapshot.mode==='demo',base:snapshot.mode==='demo'?bases.get(name):null,
    spots:suggestions.filter(p=>!duplicate(p,name)),add,
    remove(p){const row=chosen.find(r=>val(r,'name').value===p.name);row?.remove();changed()},
    basePoint(p){bases.set(name,p);changed()}});
@@ -138,6 +152,8 @@ const Picker=(()=>{
    if(!p.city||cityName(p.city)!==row.dataset.city)throw Error('目的地已更改，请重新选择景点。');
    if(!p.name||!TripRoutes.valid(p)||!Number.isInteger(p.minutes)||p.minutes<=0)
     throw Error(p.city+' 请检查景点名称、坐标和停留分钟。');
+   const area=TravelWorld.city(p.city);
+   if(area&&!TravelWorld.within(area,p))throw Error(p.name+' 的位置超出 '+p.city+' 的选点范围，请检查 WGS84 坐标。');
    if(!p.autoHours&&(!p.open||!p.close||p.open>=p.close))
     throw Error(p.name+' 请填写完整的开门和关门时间，或勾选自动查询。');
    const prior=seen.find(q=>p.cityId===q.cityId&&VisitHours.same(p.city,p,q));
@@ -186,7 +202,7 @@ const Picker=(()=>{
     const selected=origin&&duplicate(p,cityName(city));
     line.append(button(selected?'已选 · '+pointOf(selected).name:origin?'加为景点':'使用位置',()=>{if(!busy)select(p)}));
     if(origin)line.append(button('地图定位',()=>{if(!busy)PickMap.focus(p)}));
-    if(origin&&snapshot.mode==='demo')line.append(button('设为住宿点',()=>{if(!busy){bases.set(cityName(city),p);clearSearch();changed()}}));
+    if(origin&&!isInternational()&&snapshot.mode==='demo')line.append(button('设为住宿点',()=>{if(!busy){bases.set(cityName(city),p);clearSearch();changed()}}));
     container.append(line);
    }
   }catch{if(id===searchId)container.textContent='在线搜索暂不可用，请使用常去景点或手动填写 WGS84 坐标。'}
@@ -236,12 +252,13 @@ const Picker=(()=>{
   const mode=$('routingMode').value,controller=new AbortController();
   const cancel=$('stopTransit');
   if(mode==='transit'&&c.visits.length){
+   if(TravelWorld.international(stations))throw Error('日本暂不支持高德公交，请手填公交时间或选择其他通勤方式。');
    if(!$('amapKey').value.trim())throw Error('请在第 2 步填写高德 Web 服务 Key，或选择公交手填模式。');
    if(!$('busClock').value)throw Error('请设置参考出发时刻。');
   }
   try{
    if(mode==='transit'||Domestic.enabled()&&['car','walk'].includes(mode)){cancel.hidden=false;cancel.disabled=false;cancel.onclick=()=>controller.abort()}
-   c.routing=await TripRoutes.prepare(s,c,mode,progress,{key:Domestic.key(),preferAmap:Domestic.enabled(),clock:$('busClock').value,strategy:$('busStrategy').value,signal:controller.signal});
+   c.routing=await TripRoutes.prepare(s,c,mode,progress,{key:Domestic.key(),preferAmap:!TravelWorld.international(stations)&&Domestic.enabled(),clock:$('busClock').value,strategy:$('busStrategy').value,signal:controller.signal});
   }catch(e){throw Error(controller.signal.aborted?'已取消路线查询。':e.message)}
   finally{cancel.hidden=true;cancel.onclick=null}
   const scheduled=new Set(c.visits.map(p=>p.cityId));

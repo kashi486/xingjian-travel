@@ -160,7 +160,8 @@ function storedScreenshotBatches() {
   return records;
 }
 function inspectPricing() {
-  const batches=storedScreenshotBatches();
+  // Foreign currency and tax labels on screenshots are not unambiguous.
+  const batches=isInternational()?[]:storedScreenshotBatches();
   let tasks=[],planError='';
   if (batches.length) {
     try { tasks=extPlan().tasks; } catch (e) { planError=e.message; }
@@ -201,7 +202,7 @@ function reportPrices(context,state,source='',pricing=null,message='') {
   if (sent) {
     const badge=$('modeBadge'),description=$('source');
     badge.dataset.previous=badge.textContent;description.dataset.previous=description.textContent;
-    badge.dataset.runLabel=used?'截图起价估算':sourceNames[source];
+    badge.dataset.runLabel=pricing.internationalFare?'境外机酒参考价':used?'截图起价估算':sourceNames[source];
     badge.textContent=badge.dataset.runLabel;
     description.textContent='本次费用依据：'+pricing.source+' ｜采集时间：'+pricing.capturedAt+
       (used?' ｜航班按单人展示价，酒店按单间整段总价或每晚价乘以晚数估算，税费以记录为准。':'');
@@ -240,6 +241,8 @@ function preparePricingRun(context) {
         imported:base?.mode==='imported' && !automatic,automatic:false});
     }
   }
+  if(isInternational()&&source==='snapshot'&&base?.mode==='demo')throw Error('境外行程不使用示例价格，请查询携程或录入实际机酒报价。');
+  if(isInternational()&&source==='snapshot'&&base?.manual&&!base.flights.length)throw Error('日本路线尚无机票报价。请在第 3 步使用浏览器扩展查询，或录入实际机票和住宿。');
   let pricing;
   if (source==='estimate') {
     if(availability.screenshotReason)throw Error(availability.screenshotReason);
@@ -269,5 +272,8 @@ function preparePricingRun(context) {
   }
   if (pricing.mode==='imported' && !currentCities().every(c=>pricing.cities.some(old=>old.id===c.id && old.name===c.name)))
     throw Error('所选报价的城市与当前行程不一致，请核对城市或更换来源。');
+  if(pricing.flights.some(q=>q.provenance?.evidence?.internationalFare)){
+    pricing={...pricing,internationalFare:true,estimated:true,source:'携程展开的含税套餐与整段住宿金额，行李及当地住宿税另核'};
+  }
   return {pricing,source};
 }

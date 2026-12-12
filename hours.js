@@ -33,7 +33,10 @@ const VisitHours=(()=>{
   return rules;
  }
  // Only city-specific aliases or nearby name variants, never proximity alone.
+ const world=typeof module==='object'&&module.exports?require('./international.js'):globalThis.TravelWorld;
  const aliases={
+  东京:{東京タワー:'东京塔',tokyotower:'东京塔',浅草寺本堂:'浅草寺',浅草觀音:'浅草寺',東京スカイツリー:'东京晴空塔',明治神宮:'明治神宫',上野恩賜公園:'上野公园',渋谷スクランブル交差点:'涩谷十字路口'},
+  大阪:{大阪城天守閣:'大阪城天守阁',通天閣:'通天阁',道頓堀:'道顿堀',心斎橋筋商店街:'心斋桥筋商店街',梅田スカイビル:'梅田蓝天大厦',海遊館:'大阪海游馆'},
   成都:{春熙路步行街:'春熙路',春熙路商业步行街:'春熙路',宽窄巷子景区:'宽窄巷子',成都武侯祠博物馆:'武侯祠',武侯祠博物馆:'武侯祠',
    成都杜甫草堂博物馆:'杜甫草堂',杜甫草堂博物馆:'杜甫草堂',成都大熊猫繁育研究基地:'大熊猫繁育研究基地',成都熊猫基地:'大熊猫繁育研究基地'},
   北京:{故宫博物院:'故宫',北京故宫:'故宫',天坛公园:'天坛'},
@@ -62,6 +65,16 @@ const VisitHours=(()=>{
  function published(p){
   const city=p.city.replace(/市$/,''),name=canonical(city,p.name);
   const near=(lat,lon,r)=>meters(p,{lat,lon})<=r;
+  if(city==='东京'&&name==='浅草寺'&&near(35.714765,139.796655,350))
+   return {source:'浅草寺 · 本堂',url:'https://www.senso-ji.jp/guide/guide04.html',raw:'本堂 4–9 月 06:00–17:00，10–3 月 06:30–17:00',
+    rules:[{days:all(),months:[4,5,6,7,8,9],slots:[[360,1020]]},{days:all(),months:[10,11,12,1,2,3],slots:[[390,1020]]}]};
+  if(city==='东京'&&name==='东京塔'&&near(35.65858,139.745433,250))
+   return {source:'东京塔 · 主展望台',url:'https://ticket.tokyotower.co.jp/en/staff_column/',raw:'主展望台 09:00–23:00，22:30 最后入场',rules:[{days:all(),slots:[[540,1380,1350]]}]};
+  if(city==='大阪'&&name==='大阪城天守阁'&&near(34.687315,135.526203,200))
+   return {source:'大阪城天守阁',url:'https://osakacastle.net/guide/',raw:'09:00–18:00，17:30 最后入场，12 月 28 日至 1 月 1 日休馆',
+    annualClosures:['12-28','12-29','12-30','12-31','01-01'],rules:[{days:all(),slots:[[540,1080,1050]]}]};
+  if(city==='大阪'&&name==='通天阁'&&near(34.6525,135.506302,180))
+   return {source:'通天阁',url:'https://www.tsutenkaku.co.jp/annai/',raw:'09:00–21:45，21:15 最后入场',rules:[{days:all(),slots:[[540,1305,1275]]}]};
   if(city==='杭州'&&name==='灵隐寺'&&near(30.2428,120.0968,1200))
    return {source:'灵隐寺公告',url:'https://www.lingyinsi.org/list_57_2.html',raw:'07:30–18:00，17:30 停止入寺',rules:[{days:all(),slots:[[450,1080,1050]]}]};
   if(city==='北京'&&name==='故宫'&&near(39.9163,116.3972,1800))
@@ -111,7 +124,7 @@ const VisitHours=(()=>{
  }
  function summary(h,date){
   if(!h.rules)return '开放时间待核实';
-  const uniform=h.rules.length===1&&h.rules[0].days.length===7&&!h.rules[0].months;
+  const uniform=!h.annualClosures&&h.rules.length===1&&h.rules[0].days.length===7&&!h.rules[0].months;
   if(uniform)return describe(h.rules[0].slots);
   if(!date)return '按游览日期核对';
   return date.slice(5).replace('-','月')+'日 · '+describe(slotsAt(h,date));
@@ -122,14 +135,14 @@ const VisitHours=(()=>{
  }
  async function lookup(p,offline){
   const fixed=published(p);
-  let info=fromAmap(p.amap);
+  let info=world?.city(p.city)?null:fromAmap(p.amap);
   if(fixed){
    if(fixed.source==='携程景点资料'&&info?.rules&&summary(info)!=='全天开放')return info;
    return fixed;
   }
   if(info?.rules)return info;
   if(offline)return info||{source:'离线模式未查询'};
-  if(Domestic.enabled()){
+  if(!world?.city(p.city)&&Domestic.enabled()){
    try{
     const data=p.amap||match(p,await Domestic.places(p.city,p.name))?.amap;
     info=fromAmap(data)||info;

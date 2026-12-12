@@ -82,6 +82,7 @@ const DailyACO = (() => {
   // Return the latest permissible start for this exact interval too. A delayed
   // prefix may not cross last admission, a lunch closure or a seasonal boundary.
   function slotsAt(hours,date) {
+    if(hours.annualClosures?.includes(date.slice(5)))return [];
     const d=new Date(date+'T00:00:00Z');
     const rule=hours.rules.findLast(r=>(!r.date||r.date===date)&&r.days.includes(d.getUTCDay())&&(!r.months||r.months.includes(d.getUTCMonth()+1)));
     return rule?.slots||[];

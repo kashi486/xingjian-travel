@@ -50,6 +50,7 @@
   }
   const current = typeof snapshot === 'object' && snapshot ? snapshot : {};
   showTab(current.automatic ? 'ext' : current.manual ? 'manual' : 'demo');
+  if(new URLSearchParams(location.search).get('route')==='japan')startJapan();
 
   // 截图候选“填入录入表”时，自动切到手动录入页。
   const qPrice = byId('qPrice');

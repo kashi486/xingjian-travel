@@ -324,3 +324,10 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:12px;text-align:center}
 #domesticSettings>summary,#mapBox>summary{position:relative;padding-right:24px}
 #domesticSettings>summary::after,#mapBox>summary::after{right:4px;border-color:var(--brand-dark)}
 @media(max-width:380px){#createAmapKey{position:static;width:100%;margin-bottom:8px}#domesticSettings>summary{margin-right:0}}
+
+/* 日本双城入口随行程设置一起折行。 */
+.jp-start{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:10px 0 14px}
+.jp-start button{background:var(--brand-soft);color:var(--brand-dark);border-color:#bddacc;font-weight:600}
+.jp-start button:hover{background:#dbefe5;border-color:var(--brand)}
+.jp-start span{color:var(--muted);font-size:13px;line-height:1.6}
+#worldHint{color:var(--brand-dark);border-left:3px solid var(--brand);padding-left:10px;margin:0 0 12px}

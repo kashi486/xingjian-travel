@@ -192,7 +192,9 @@ async function resolveHotelLocations(s,c,progress){
      const reply=await extCall('HOTEL_POSITIONS',batch.map(({cityName,h})=>({cityName,hotel:h.hotel}))).catch(()=>null);
      batch.forEach((item,j)=>{
       const p=reply?.points?.[j];
-      if(p?.crs==='BD09')accept(item,Domestic.hotelPoint(p),'携程酒店地图（百度坐标转换）');
+      const area=TravelWorld.city(item.cityName);
+      if(area&&p?.crs==='WGS84'&&TravelWorld.within(area,p))accept(item,Domestic.hotelPoint(p),'携程日本酒店地图（近似位置）');
+      else if(!area&&p?.crs==='BD09')accept(item,Domestic.hotelPoint(p),'携程酒店地图（百度坐标转换）');
      });
     }
    }
