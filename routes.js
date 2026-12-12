@@ -17,12 +17,33 @@ const TripRoutes = (() => {
    throw Error('HTTP '+res.status);
   }finally{clearTimeout(timer)}
  }
- async function search(city,term){
+ async function search(city,term,kind=''){
+  let reason='';
+  if(typeof Domestic!=='undefined'&&Domestic.enabled()){
+   try{
+    const points=city?await Domestic.places(city,term,kind):await Domestic.center(term);
+    if(points.length)return points;
+    reason='高德未找到匹配地点。';
+   }catch(e){reason=e.message}
+  }
+  const hits=await photon(city,term,kind);
+  if(reason)hits.notice=reason+' 已改用开放地图。';
+  return hits;
+ }
+ async function photon(city,term,kind=''){
   const url=new URL('https://photon.komoot.io/api/');
-  url.searchParams.set('q',city+' '+term);
-  url.searchParams.set('limit','8');
+  url.searchParams.set('q',(city+' '+term).trim());
+  url.searchParams.set('limit',kind?'30':'8');
+  const tags=kind==='hotel'?['tourism:hotel','tourism:guest_house']:kind==='spot'?['tourism:attraction','tourism:museum','tourism:viewpoint','historic:monument','leisure:park']:[];
+  for(const tag of tags)url.searchParams.append('osm_tag',tag);
   const {features}=await read(url,{'Accept-Language':'zh-CN,zh'});
-  return features.map(f=>{
+  return features.filter(({properties:a})=>{
+   if(!city)return true;
+   if(a.countrycode&&a.countrycode!=='CN')return false;
+   const names=[a.state,a.city,a.county,a.district].filter(Boolean);
+   if(names.some(n=>n.replace(/市$/,'')===city.replace(/市$/,'')))return true;
+   return !kind&&!a.city;
+  }).slice(0,12).map(f=>{
    const a=f.properties,[lon,lat]=f.geometry.coordinates;
    const address=[a.state,a.city,a.district,a.street,a.housenumber].filter(Boolean).join(' ');
    const type={N:'node',W:'way',R:'relation'}[a.osm_type];
@@ -76,9 +97,23 @@ const TripRoutes = (() => {
    const tables=mode==='manual'?adapter.entered(groups):groups.length?await adapter.prepare(groups,c,progress,options):{};
    return {mode:'transit',source:mode==='manual'?'manual':'AMap',tables};
   }
+  if(groups.length&&options.key&&options.preferAmap){
+   const adapter=typeof module==='object'&&module.exports?require('./transit.js'):Transit;
+   try{
+    const tables=await adapter.prepare(groups,c,progress,{...options,mode});
+    return {mode,source:'AMap',tables};
+   }catch(e){
+    if(options.signal?.aborted)throw e;
+    routing.fallback=e.message+' 已改用 OSRM 路网。';
+    progress(routing.fallback);
+   }
+  }
   for(const [i,g] of groups.entries()){
+   options.signal?.throwIfAborted();
    progress('正在查询 '+g.city.name+' 的'+(mode==='walk'?'步行':'驾车')+'路线 · '+(i+1)+' / '+groups.length);
-   const t=await table(g.points,mode);
+   let t;
+   try{t=await table(g.points,mode)}catch(e){throw Error((routing.fallback||'')+e.message)}
+   options.signal?.throwIfAborted();
    const edge=(a,b)=>t.edges[t.index[key(a)]][t.index[key(b)]];
    for(const p of g.visits){
     for(const h of g.hotels){
@@ -90,6 +125,6 @@ const TripRoutes = (() => {
   }
   return routing;
  }
- return {search,prepare,valid,key};
+ return {search,photon,prepare,valid,key};
 })();
 if(typeof module==='object'&&module.exports)module.exports=TripRoutes;

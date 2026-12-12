@@ -31,7 +31,7 @@ function scheduleHTML(st){
  if(!st.schedule)return '';
  const mode={walk:'步行',car:'驾车',transit:'公交 / 地铁'}[result.config.routing.mode];
  const table=result.config.routing.tables[st.city];
- const reference=table?.source==='AMap'?'<p class="tip">高德参考出发时间 '+esc(table.date+' '+table.clock)+'，各天沿用。出行前请核对班次。</p>':'';
+ const reference=table?.source==='AMap'&&table.clock?'<p class="tip">高德参考出发时间 '+esc(table.date+' '+table.clock)+'，各天沿用。出行前请核对班次。</p>':'';
  const sources=result.config.visits.filter(p=>p.cityId===st.city).map(p=>'<div class="tip">'+esc(p.name+' · '+p.hours.source+(p.hours.raw?' · '+p.hours.raw:''))+'</div>').join('');
  const skipped=st.schedule.unscheduled.map(p=>'<p class="tip">未排入 · '+esc(p.name)+'　'+esc(p.reason)+'</p>').join('');
  return reference+sources+st.schedule.days.filter(d=>d.nodes.length).map(d=>{
@@ -62,7 +62,8 @@ function showChoices(r,labels,selectedIndex){
  if(v.commuteKnown&&r.pricing.mode==='demo')$('commute').nextElementSibling.textContent+=' · 示例住宿';
  if(!r.config.visits.length)notes.push('尚未选择景点，通勤和净游玩待核实。只比较各站 9 至 20 时之间的可用时段。');
  else{
-  notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.source==='AMap'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source==='OSRM'?'OSRM · '+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
+  if(route.fallback)notes.push(route.fallback);
+  notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.mode==='transit'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source!=='offline'?(route.source==='AMap'?'高德 · ':'OSRM · ')+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
   const distances=Object.values(route.tables).flatMap(t=>t.snap);
   if(distances.length)notes.push('候选地点至路网最远约 '+Math.max(...distances)+' 米，接驳未计入。');
   const unsure=r.config.visits.filter(p=>p.autoHours&&!p.hours.rules);

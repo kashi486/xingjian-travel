@@ -16,3 +16,14 @@
 灵隐寺 https://www.lingyinsi.org/list_57_2.html
 以上两处为公告规则快照，节假日、临时闭馆以当日公告为准。
 高德 https://lbs.amap.com/api/webservice/guide/api/convert · https://lbs.amap.com/api/webservice/guide/api/newroute
+
+2026-12-12 国内地图服务
+高德 Web 服务 Key 由使用者在当前页面填写，本站不提供公共密钥。
+站内底图使用高德静态地图，拖动或缩放结束后按当前视野请求整幅图。图上选点和 POI 导入使用 GCJ-02 与 WGS84 近似换算，高德路线使用官方坐标转换。
+https://lbs.amap.com/api/webservice/guide/api/staticmaps
+高德 POI 搜索按城市限制，景点使用 110000、酒店使用 100000 分类，按服务返回顺序推荐，不代表游客人数排名。开放时间采用可解析的周规则。
+https://lbs.amap.com/api/webservice/guide/api/newpoisearch
+https://lbs.amap.com/api/webservice/guide/api-advanced/search
+高德驾车、步行和公交每批最多 100 个有向路段，不含酒店之间的路线。高德驾车或步行失败时整批改用 OSRM，公交可手填。
+https://lbs.amap.com/api/webservice/guide/api/newroute
+站外查看使用 https://lbs.amap.com/api/uri-api/guide/search/search

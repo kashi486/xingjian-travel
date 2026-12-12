@@ -2,13 +2,29 @@
 const PickMap=(()=>{
  let map,layer,state,shownCity,found=[],revision=0,pending;
  const box=$('mapBox'),note=$('mapNote');
- const xy=p=>[p.lat,p.lon];
+ let gcj=false,restart;
+ function xy(p){
+  const q=gcj?Domestic.project(p):p;
+  return [q.lat,q.lon];
+ }
+ function switchProjection(next){
+  if(next===gcj)return;
+  const center=map.getCenter(),raw={lat:center.lat,lon:center.lng};
+  const p=gcj?Domestic.unproject(raw):raw;
+  gcj=next;
+  map.closePopup();map.invalidateSize({pan:false});
+  map.setMaxZoom(gcj?17:19);map.setView(xy(p),map.getZoom(),{animate:false});
+  draw();
+ }
  function init(){
   map=L.map('pickMap',{scrollWheelZoom:false,zoomControl:true,worldCopyJump:true,minZoom:3,maxZoom:19});
   map.attributionControl.setPrefix(false);
-  MapBase.attach(map);
   layer=L.layerGroup().addTo(map);
-  map.on('click',e=>{if(!busy&&state?.city)popup({lat:+e.latlng.lat.toFixed(6),lon:+e.latlng.wrap().lng.toFixed(6),name:''})});
+  restart=MapBase.attach(map,switchProjection);
+  map.on('click',e=>{if(!busy&&state?.city){
+   const p={lat:+e.latlng.lat.toFixed(6),lon:+e.latlng.wrap().lng.toFixed(6)};
+   popup({...(gcj?Domestic.unproject(p):p),name:''});
+  }});
  }
  function popup(p,selected=false){
   if(busy)return;
@@ -22,7 +38,7 @@ const PickMap=(()=>{
     if(busy)return;
     const name=label.value.trim();
     if(!name){label.focus();return}
-    map.closePopup();fn({...p,name,osm:name===p.name?p.osm:null});
+    map.closePopup();fn({...p,name,osm:name===p.name?p.osm:null,amap:name===p.name?p.amap:null});
    };div.append(btn);
   }
   if(selected){label.readOnly=true;action('移除景点',()=>state.remove(p))}
@@ -90,5 +106,8 @@ const PickMap=(()=>{
   revision++;map.setView(xy(p),16,{animate:false});popup(p);
  }
  $('fitPlaces').onclick=()=>draw(true);
- return {update,results,focus:focusPoint};
+ return {update,results,focus:focusPoint,reload(){
+  if(!map)return;
+  revision++;shownCity='';restart();draw(true);
+ }};
 })();

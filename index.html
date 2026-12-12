@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20261212f">
+<link rel="stylesheet" href="style.css?v=20261212g">
 </head>
 <body>
 <header class="topbar">
@@ -106,12 +106,27 @@
       <section class="step card" id="places" aria-labelledby="placesTitle">
         <header class="step-head"><span class="num">2</span><div><h2 id="placesTitle">想去哪儿玩？</h2><p>点选景点加入行程，或按名称搜索。未选景点的城市只算可用时段。</p></div></header>
         <div id="placeTabs" class="chips" aria-label="选择目的地"></div>
+        <details id="domesticSettings">
+          <summary>国内地图设置 <span id="serviceHint"></span></summary>
+          <div class="two">
+            <label>地点与步行、驾车路线<select id="mapService"><option value="auto">优先高德 · 自动备用</option><option value="open">开放地图 · Photon / OSRM</option></select></label>
+            <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="可选，仅本页有效"></label>
+          </div>
+          <p class="tip">填入个人 <a href="https://console.amap.com/" target="_blank" rel="noreferrer">Web 服务 Key</a> 后，优先向高德查询底图、地点、开放时间及路线。地图移动和查询消耗配额。密钥仅在当前页面使用，刷新后需重填。</p>
+          <p class="tip">未填写或查询失败时，改用开放地图服务。公交需高德 Key 或手动填写。城市、搜索词、坐标会发给相应服务商。高德坐标与 WGS84 近似换算，请核对入口。</p>
+        </details>
         <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace">在线搜索</button></div>
+        <div class="place-actions">
+          <button type="button" id="popularPlaces">热门景点</button>
+          <button type="button" id="nearHotels">查找酒店</button>
+          <a id="amapExplore" target="_blank" rel="noreferrer">在高德查看 ↗</a>
+        </div>
         <details id="mapBox">
           <summary>在地图上选点 <span>拖动、缩放或点击地图</span></summary>
           <div class="map-tools">
             <select id="mapEngine" aria-label="底图模式">
               <option value="auto">自动选择底图</option>
+              <option value="amap">高德地图 · 需 Web 服务 Key</option>
               <option value="canvas">兼容地图 · 无需 WebGL</option>
               <option value="raster">标准地图 · OpenStreetMap</option>
               <option value="gl">高清地图 · WebGL</option>
@@ -127,21 +142,20 @@
         <div id="demoOrigin"></div>
         <div class="title selection"><strong id="visitCount" aria-live="polite">尚未选择景点</strong><button type="button" id="addVisit">＋ 手动添加</button></div>
         <div id="visitRows"></div>
-        <p class="tip">生成时优先用已收录的景区公告，其他地点在线查 OpenStreetMap。未核实时按输入值，默认 09:00–18:00。节假日请另核，手改时间按每天生效。每天最多排 5 处。取消“必去”后，时间不够时可跳过。</p>
+        <p class="tip">生成时优先用已收录的景区公告，其他地点优先查高德每周营业时间，缺失时查 OpenStreetMap。未核实时按输入值，默认 09:00–18:00。节假日请另核，手改时间按每天生效。每天最多排 5 处。取消“必去”后，时间不够时可跳过。</p>
         <label>市内通勤<select id="routingMode">
           <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 高德</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
         </select></label>
         <div id="transitSettings" hidden>
-          <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="只用于本页向高德查询"></label>
           <div class="two"><label>参考出发时刻<input type="time" id="busClock" value="09:00"></label>
           <label>换乘偏好<select id="busStrategy"><option value="0">综合推荐</option><option value="7">地铁优先</option><option value="2">少换乘</option><option value="3">少步行</option><option value="8">时间短</option></select></label></div>
-          <p class="tip">按各站原定到达日和参考时刻查询双向路线，各天沿用。大致需要 景点数 ×（景点数 − 1 + 2 × 酒店数）次路线请求。每批最多 100 条，消耗个人配额。<a href="https://console.amap.com/" rel="noreferrer" target="_blank">申请 Web 服务 Key</a>。密钥仅留在当前页面，关闭页面后需重填。</p>
+          <p class="tip">按各站原定到达日和参考时刻查询双向路线，各天沿用。大致需要 景点数 ×（景点数 − 1 + 2 × 酒店数）次路线请求。每批最多 100 条，消耗个人配额。</p>
         </div>
         <details id="manualBox" hidden><summary>填写每段公交时间</summary>
           <p class="tip">先点生成行程，系统会按当前酒店和景点列出双向路段。根据地图填写含步行、换乘和候车的总分钟，再点生成。</p>
           <div id="manualEdges"></div></details>
         <p class="tip" id="routePrivacy"></p>
-        <p class="tip">展开地图会向 OpenFreeMap 或 OpenStreetMap 请求底图。地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
+        <p class="tip">备用底图来自 OpenFreeMap 或 OpenStreetMap。备用地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。备用路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
       </section>
       <!-- 第 3 步：选择报价来源 -->
       <section class="step card" id="step2" aria-labelledby="step2Title">
@@ -182,7 +196,7 @@
           <label class="source-select">本次使用的价格<select id="priceSource"><option value="auto">自动选择</option><option value="snapshot">导入快照 / 手动录入 / 示例</option></select></label>
           <button class="primary big" id="run" type="button">生成参考行程 →</button>
         </div>
-        <button id="stopTransit" type="button" hidden>取消公交查询</button>
+        <button id="stopTransit" type="button" hidden>取消路线查询</button>
         <progress id="progress" value="0" max="1"></progress>
         <div id="status" role="status" aria-live="polite">填好行程后，点击“生成参考行程”。</div>
         <div id="missingQuotes" class="missing-quotes" hidden></div>
@@ -234,6 +248,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212d"></script><script src="moea.js?v=20261212d"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212d"></script><script src="transit.js"></script><script src="routes.js?v=20261212d"></script><script src="hours.js"></script><script src="map-base.js?v=20261212f"></script><script src="pick-map.js?v=20261212f"></script><script src="picker.js?v=20261212d"></script><script src="preferences.js?v=20261212d"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
+<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212g"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212g"></script><script src="domestic.js?v=20261212g"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212g"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212g"></script><script src="picker.js?v=20261212g"></script><script src="preferences.js?v=20261212g"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
 </body>
 </html>

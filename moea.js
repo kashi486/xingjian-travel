@@ -98,7 +98,7 @@
       const planner=typeof module==='object'&&module.exports?require('./daily-aco.js'):globalThis.DailyACO;
       const stay={...st,hotel:c.cities[st.city].demoBase?.name||st.hotel,hotelLocation:{lat:st.hotelLat,lon:st.hotelLon}};
       const table=c.routing?.tables?.[st.city];
-      if((c.routing?.source==='OSRM'||c.routing?.mode==='transit')&&!table)throw Error(st.name+' 缺少地图路线，请重新生成。');
+      if((['AMap','OSRM'].includes(c.routing?.source)||c.routing?.mode==='transit')&&!table)throw Error(st.name+' 缺少地图路线，请重新生成。');
       const plan=planner.plan({stays:[stay],legs:[null,leg]},visits,{restHours:c.rest,seed:c.seed,start:'09:00',end:'20:00',mode:c.routing?.mode||'car',table,planVisits:c.planVisits});
       ctx.schedules.set(key,plan);
      }

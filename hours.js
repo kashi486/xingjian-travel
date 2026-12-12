@@ -41,17 +41,40 @@ const VisitHours=(()=>{
            {days:[0,2,3,4,5,6],months:[11,12,1,2,3],slots:[[510,990,930]]}]};
   return null;
  }
+ function fromAmap(data){
+  if(!data)return null;
+  const raw=data.weekly?.trim();
+  if(!raw)return data.today?{source:'高德仅提供今日时段，不外推，按输入值',raw:data.today}:null;
+  const normalized=raw.replace(/全天开放|24小时开放|全天24小时/g,'00:00-24:00')
+   .replace(/每天|每日/g,'').replace(/：/g,':').replace(/周([一二三四五六日天])\s*[-至~]\s*([一二三四五六日天])/g,'周$1-周$2')
+   .replace(/(周[一二三四五六日天])\s*[-至~]\s*周/g,'$1-周')
+   .replace(/([一二三四五六日天])\s*:?[ ]*(?=\d|闭馆|休息)/g,'$1 ')
+   .replace(/(\d{1,2}:\d\d)\s+(?=\d{1,2}:)/g,'$1,');
+  const rules=parse(normalized);
+  return {source:rules?'高德每周营业时间':'高德时段需核对，按输入值',raw,rules};
+ }
  const memo=new Map();
  async function lookup(p,offline){
   const fixed=published(p);
   if(fixed)return fixed;
 
+  let info=fromAmap(p.amap);
+  if(info?.rules)return info;
+  if(!offline&&!p.amap&&Domestic.enabled()){
+   try{
+    const hits=await Domestic.places(p.city,p.name);
+    const nearby=hits.filter(q=>q.name===p.name&&Math.hypot(q.lat-p.lat,q.lon-p.lon)<0.003);
+    if(nearby.length===1)info=fromAmap(nearby[0].amap);
+    if(info?.rules)return info;
+   }catch{}
+  }
+  if(info)return info;
   const cacheKey=JSON.stringify([p.city,p.name,p.osm,TripRoutes.key(p)]);
   if(memo.has(cacheKey))return memo.get(cacheKey);
   if(offline)return {source:'离线未查，按输入值'};
   let osm=p.osm;
   if(!osm){
-   const hits=await TripRoutes.search(p.city,p.name);
+   const hits=await TripRoutes.photon(p.city,p.name);
    const nearby=hits.filter(q=>q.name===p.name&&q.osm&&Math.hypot(q.lat-p.lat,q.lon-p.lon)<0.005);
    if(nearby.length===1)osm=nearby[0].osm;
   }
@@ -77,7 +100,7 @@ const VisitHours=(()=>{
  }
  function reset(row,field){
   if(['name','lat','lon'].includes(field)){
-   delete row.dataset.osm;
+   delete row.dataset.osm;delete row.amap;
    if(row.autoRule){
     row.querySelector('[data-visit=open]').value='09:00';
     row.querySelector('[data-visit=close]').value='18:00';
@@ -103,6 +126,6 @@ const VisitHours=(()=>{
    p.open=row.querySelector('[data-visit=open]').value;p.close=row.querySelector('[data-visit=close]').value;
   }
  }
- return {parse,published,load,display,reset};
+ return {parse,published,fromAmap,load,display,reset};
 })();
 if(typeof module==='object'&&module.exports)module.exports=VisitHours;

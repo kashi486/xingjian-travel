@@ -111,7 +111,7 @@ const DailyACO = (() => {
     const table=preferences.table;
     if(mode==='transit'&&!table)throw Error('缺少公交时间表，无法安排。');
     if(mode==='transit')assumptions[0]=table.source==='manual'?'按手动输入的公交总耗时，距离未统计。':'高德公交换乘，按参考日和出发时刻查询，含接驳与候车。';
-    else if(table)assumptions[0]='OSRM 路网规划，'+(mode==='walk'?'步行':'驾车')+'，分方向取整到分钟。不含实时路况及道路到入口的接驳。';
+    else if(table)assumptions[0]=(table.source==='AMap'?'高德':'OSRM')+' 路网规划，'+(mode==='walk'?'步行':'驾车')+'，分方向取整到分钟。不含实时路况及道路到入口的接驳。';
     function invalid(code,message) {
       return {status:'conflict',days:[],unscheduled:places.map(p=>reason(p,code,message)),conflicts:[{code,reason:message}],assumptions};
     }

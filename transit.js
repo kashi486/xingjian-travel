@@ -1,5 +1,5 @@
 'use strict';
-// Only the transport adapter sees the Web Service key. Never add it to a trip or cache key.
+// Directed AMap route matrices. Never add the Web Service key to a trip or cache key.
 const Transit=(()=>{
  const coord=p=>p.lon.toFixed(6)+','+p.lat.toFixed(6);
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -61,36 +61,39 @@ const Transit=(()=>{
   }
   return null;
  }
+ function road(data){
+  for(const p of data.route?.paths||[]){
+   const sec=Number(p.cost?.duration??p.duration),m=Number(p.distance);
+   if(Number.isFinite(sec)&&sec>0&&Number.isFinite(m)&&m>0)return {time:Math.ceil(sec/60),km:m/1000};
+  }
+  return null;
+ }
  async function prepare(groups,c,progress,options){
-  const {key,clock,strategy,signal}=options;
+  const {key,clock,strategy,signal,mode='transit'}=options;
+  const api=typeof module==='object'&&module.exports?require('./domestic.js'):Domestic;
+  const bus=mode==='transit',label=bus?'公交':mode==='walk'?'步行':'驾车';
   if(!key)throw Error('请在第 2 步填写高德 Web 服务 Key，或切换至公交手填模式。');
   const count=groups.reduce((n,g)=>n+pairs(g).length,0);
-  if(count>100)throw Error('本次需查 '+count+' 条公交路线。请减少候选酒店或景点至 100 条路线以内，以控制高德调用量。');
+  if(count>100)throw Error('本次需查 '+count+' 条'+label+'路线，超过高德单批 100 条上限。');
   let last=0,done=0;
   async function request(path,args){
-   await sleep(Math.max(0,350+last-Date.now()));
+   await sleep(Math.max(0,400+last-Date.now()));
    signal?.throwIfAborted();last=Date.now();
-   const url=new URL('https://restapi.amap.com/'+path);
-   url.search=new URLSearchParams({...args,key});
-   let data;
-   try{
-    const res=await fetch(url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',
-      signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
-    data=await res.json();
-   }catch{throw Error(signal?.aborted?'已取消公交查询。':'暂时无法连接高德，请检查网络或改用手填。')}
-   if(String(data.status)!=='1')throw Error('高德查询失败（'+String(data.infocode||'').replace(/\D/g,'')+'），请检查 Web 服务 Key、权限与配额。');
-   return data;
+   return api.request(path,args,key,signal);
   }
   const tables={};
   for(const g of groups){
    const date=g.city.arrivalDate||stationsDate(g.id)||c.start;
-   const cacheId=JSON.stringify([g.city.name,date,clock,strategy,g.points.map(coord),g.visits.map(coord)]);
+   const cacheId=JSON.stringify([mode,g.city.name,bus?[date,clock,strategy]:null,g.points.map(coord),g.visits.map(coord)]);
    const saved=cache.get(cacheId);
    if(saved&&Date.now()-Date.parse(saved.at)<900000){tables[g.id]=saved;done+=pairs(g).length;continue}
-   progress('正在确认 '+g.city.name+' 的城市编码与公交坐标…');
-   const district=await request('v3/config/district',{keywords:g.city.name,subdistrict:'0',extensions:'base'});
-   const city=district.districts?.find(d=>d.name.replace(/市$/,'')===g.city.name.replace(/市$/,'')&&/^0?\d{2,4}$/.test(d.citycode));
-   if(!city)throw Error('高德未能确认 '+g.city.name+' 的公交城市编码。');
+   progress('正在确认 '+g.city.name+' 的高德'+label+'坐标…');
+   let city;
+   if(bus){
+    const district=await request('v3/config/district',{keywords:g.city.name,subdistrict:'0',extensions:'base'});
+    city=district.districts?.find(d=>d.name.replace(/市$/,'')===g.city.name.replace(/市$/,'')&&/^0?\d{2,4}$/.test(d.citycode));
+    if(!city)throw Error('高德未能确认 '+g.city.name+' 的公交城市编码。');
+   }
    const locations=[];
    for(let i=0;i<g.points.length;i+=40){
     const chunk=g.points.slice(i,i+40);
@@ -99,13 +102,16 @@ const Transit=(()=>{
     if(coords.length!==chunk.length||coords.some(p=>!/^\d+(\.\d+)?,\d+(\.\d+)?$/.test(p)))throw Error('高德坐标转换失败，请检查地点。');
     locations.push(...coords.map(p=>p.split(',').map(v=>Number(v).toFixed(6)).join(',')));
    }
-   const t=tables[g.id]={...skeleton(g,'AMap'),date,clock,strategy};
+   const t=tables[g.id]=skeleton(g,'AMap');
+   if(bus)Object.assign(t,{date,clock,strategy});
    for(const {a,b,i,j} of pairs(g)){
-    progress('查询公交 '+(++done)+' / '+count+' · '+a.name+' → '+b.name);
-    const route=await request('v5/direction/transit/integrated',{origin:locations[i],destination:locations[j],city1:city.citycode,city2:city.citycode,
-     strategy,date,time:clock.replace(':','-'),show_fields:'cost',AlternativeRoute:3});
-    const plan=parse(route);
-    if(!plan)throw Error(a.name+' → '+b.name+' 未取得可用公交或步行接驳方案，请调整出发时刻、地点或改用手填。');
+    progress('查询高德'+label+' '+(++done)+' / '+count+' · '+a.name+' → '+b.name);
+    const args={origin:locations[i],destination:locations[j],show_fields:'cost'};
+    if(bus)Object.assign(args,{city1:city.citycode,city2:city.citycode,strategy,date,time:clock.replace(':','-'),AlternativeRoute:3});
+    const path=bus?'transit/integrated':mode==='walk'?'walking':'driving';
+    const response=await request('v5/direction/'+path,args);
+    const plan=bus?parse(response):road(response);
+    if(!plan)throw Error(a.name+' → '+b.name+' 未取得可用'+label+'方案，请调整地点或出行方式。');
     t.edges[i][j]=plan;
    }
    if(cache.size>=12)cache.delete(cache.keys().next().value);
@@ -114,6 +120,6 @@ const Transit=(()=>{
   return tables;
  }
  function stationsDate(id){return typeof stations==='undefined'?null:stations.find(t=>t.id===id)?.arrivalDate}
- return {prepare,entered,parse,pairs,clear(){cache.clear();manual.clear()}};
+ return {prepare,entered,parse,pairs,road,clearCache(){cache.clear()},clear(){cache.clear();manual.clear()}};
 })();
 if(typeof module==='object'&&module.exports)module.exports=Transit;

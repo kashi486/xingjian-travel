@@ -4,7 +4,7 @@ const MapBase=(()=>{
  const credit='<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://openmaptiles.org/">OpenMapTiles</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
  const online=/^https?:$/.test(location.protocol);
  const windows=/^Win/i.test(navigator.userAgentData?.platform||navigator.platform)||/Windows NT/.test(navigator.userAgent);
- const engines={canvas:'兼容地图',raster:'标准地图',gl:'高清地图'};
+ const engines={amap:'高德地图',canvas:'兼容地图',raster:'标准地图',gl:'高清地图'};
  const scripts=new Map();
  function load(src){
   if(!scripts.has(src))scripts.set(src,new Promise((resolve,reject)=>{
@@ -62,7 +62,43 @@ const MapBase=(()=>{
   }
   return base;
  }
- function attach(map){
+ // One official static image per settled viewport, never a tile grid.
+ function amapLayer(map,ok,fail){
+  const credit='<a href="https://www.amap.com/" rel="noreferrer">© 高德地图</a>';
+  const group=L.layerGroup().addTo(map);
+  let timer,request,url;
+  async function render(){
+   const size=map.getSize();
+   if(!$('mapBox').open||!size.x||!size.y)return;
+   const center=map.getCenter(),zoom=map.getZoom();
+   const mid=map.project(center,zoom),half=size.divideBy(2);
+   const bounds=[map.unproject(mid.subtract(half),zoom),map.unproject(mid.add(half),zoom)];
+   const controller=request=new AbortController();
+   try{
+    const blob=await Domestic.request('v3/staticmap',{location:center.lng.toFixed(6)+','+center.lat.toFixed(6),
+     size:size.x+'*'+size.y,zoom,scale:1},Domestic.key(),controller.signal,true);
+    if(controller.signal.aborted)return;
+    const next=URL.createObjectURL(blob);
+    if(url)URL.revokeObjectURL(url);
+    url=next;group.clearLayers();
+    L.imageOverlay(next,bounds,{pane:'tilePane',interactive:false})
+     .on('load',()=>{if(!controller.signal.aborted)ok()})
+     .on('error',()=>{if(!controller.signal.aborted)fail()}).addTo(group);
+   }catch{if(!controller.signal.aborted)fail()}
+  }
+  function update(){
+   request?.abort();clearTimeout(timer);timer=setTimeout(render,350);
+  }
+  map.attributionControl.addAttribution(credit);
+  map.on('moveend resize',update);$('mapBox').addEventListener('toggle',update);update();
+  return ()=>{
+   map.off('moveend resize',update);$('mapBox').removeEventListener('toggle',update);
+   clearTimeout(timer);request?.abort();map.removeLayer(group);
+   if(url)URL.revokeObjectURL(url);
+   map.attributionControl.removeAttribution(credit);
+  };
+ }
+ function attach(map,switchProjection){
   const menu=$('mapEngine'),status=$('mapStatus'),host=$('pickMap');
   let base=null,revision=0,timer,remove=()=>{};
   if(!online)menu.querySelector('[value=raster]').remove();
@@ -71,6 +107,8 @@ const MapBase=(()=>{
    const preferCanvas=choice==='canvas'||(choice==='auto'&&windows);
    const gl=!preferCanvas&&choice!=='raster'&&supportsGL();
    const order=choice==='raster'?['raster','canvas']:gl?['gl','raster','canvas']:['canvas','raster'];
+   const preferAmap=choice==='amap'||choice==='auto'&&Domestic.enabled();
+   if(preferAmap&&Domestic.key())order.unshift('amap');
    const queue=order.filter(k=>online||k!=='raster');
    async function next(){
     const token=++revision;
@@ -79,6 +117,7 @@ const MapBase=(()=>{
     host.dataset.ready='false';
     const kind=queue.shift();
     host.dataset.engine=kind||'none';
+    switchProjection(kind==='amap');
     if(!kind){
      status.textContent='底图未能加载。请重试或用上方搜索添加地点。';
      return;
@@ -94,12 +133,13 @@ const MapBase=(()=>{
     function ok(){
      if(failed||token!==revision)return;
      clearTimeout(timer);errors=0;ready=true;host.dataset.ready='true';
-     status.textContent=(choice!=='auto'&&choice!==kind?'已切换至':'当前使用')+name;
+     status.textContent=preferAmap&&kind!=='amap'?(Domestic.key()?'高德底图不可用':'未填高德 Key')+'，已切换至'+name:
+      (choice!=='auto'&&choice!==kind?'已切换至':'当前使用')+name;
     }
     function issue(){if(++errors>=(ready?4:2))fail()}
-    timer=setTimeout(fail,10000);
+    if(kind!=='amap')timer=setTimeout(fail,10000);
     try{
-     if(kind==='gl'){
+     if(kind==='amap'){remove=amapLayer(map,ok,fail)}else if(kind==='gl'){
       await load('maplibre-gl.js');
       await load('leaflet-maplibre-gl.js');
       if(token!==revision||failed)return;
@@ -134,6 +174,7 @@ const MapBase=(()=>{
   }
   menu.onchange=start;$('retryMap').onclick=start;
   map.whenReady(start);
+  return start;
  }
  return {attach,load};
 })();
