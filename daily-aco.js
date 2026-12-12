@@ -81,13 +81,14 @@ const DailyACO = (() => {
   }
   // Return the latest permissible start for this exact interval too. A delayed
   // prefix may not cross last admission, a lunch closure or a seasonal boundary.
+  function slotsAt(hours,date) {
+    const d=new Date(date+'T00:00:00Z');
+    const rule=hours.rules.findLast(r=>(!r.date||r.date===date)&&r.days.includes(d.getUTCDay())&&(!r.months||r.months.includes(d.getUTCMonth()+1)));
+    return rule?.slots||[];
+  }
   function service(arrival,p,date) {
-    let slots;
-    if(p.hours?.rules){
-      const d=new Date(date+'T00:00:00Z');
-      const rule=p.hours.rules.findLast(r=>r.days.includes(d.getUTCDay())&&(!r.months||r.months.includes(d.getUTCMonth()+1)));
-      slots=rule?.slots||[];
-    }else slots=p.openAt<=p.closeAt?[[p.openAt,p.closeAt]]:[[0,p.closeAt],[p.openAt,1440]];
+    const slots=p.hours?.rules?slotsAt(p.hours,date):
+      p.openAt<=p.closeAt?[[p.openAt,p.closeAt]]:[[0,p.closeAt],[p.openAt,1440]];
     for(const [open,close,entry=close] of slots){
       const start=Math.max(arrival,open),limit=Math.min(close-p.minutes,entry);
       if(start<=limit)return {start,limit};
@@ -323,7 +324,7 @@ const DailyACO = (() => {
     const conflicts=[...anchorConflicts,...skipped.filter(p=>p.required)];
     return {status:conflicts.length?'conflict':'ok',days:best.days,unscheduled:skipped,conflicts,assumptions};
   }
-  return {plan};
+  return {plan,slotsAt};
 })();
 if (typeof globalThis!=='undefined') globalThis.DailyACO=DailyACO;
 if (typeof module!=='undefined' && module.exports) module.exports=DailyACO;

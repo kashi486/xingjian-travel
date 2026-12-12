@@ -264,7 +264,13 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:12px;text-align:center}
 .stop-fields{align-items:end;gap:10px}
 .stop-fields label{flex:1;min-width:95px}
 .stop-fields input{padding:6px}
-#visitRows summary{cursor:pointer;overflow-wrap:anywhere;color:var(--brand-dark);font-weight:600}
+.hours-readout{flex:2;min-width:150px;align-self:center;color:#415953;font-size:13px}
+.hours-value{display:block;font-size:15px;color:var(--brand-dark);margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+.hours-value span{white-space:nowrap}
+.hours-missing .hours-value,.hours-missing .hours-note{color:#884413}
+.visit-input .hours-note a{color:var(--brand-dark);white-space:nowrap}
+.visit-input .stop-fields label:last-child{max-width:140px}
+@media(max-width:520px){.visit-input .stop-fields label:last-child{max-width:102px}.hours-readout{min-width:125px}}
 #visitRows .two{margin:10px 0}
 .stop-head{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-bottom:7px}
 .stop-head b{flex:1;overflow-wrap:anywhere}

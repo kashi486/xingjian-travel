@@ -1,6 +1,7 @@
 'use strict';
 // Rules contain local minutes, Sunday=0. Do not expand today's hours to an arbitrary future date.
 const VisitHours=(()=>{
+ const {slotsAt}=typeof module==='object'&&module.exports?require('./daily-aco.js'):DailyACO;
  const week=['Su','Mo','Tu','We','Th','Fr','Sa'],days=['日','一','二','三','四','五','六'];
  const all=()=>Array.from({length:7},(_,i)=>i);
  const rawTime=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
@@ -31,101 +32,189 @@ const VisitHours=(()=>{
   }
   return rules;
  }
+ // Only city-specific aliases or nearby name variants, never proximity alone.
+ const aliases={
+  成都:{春熙路步行街:'春熙路',春熙路商业步行街:'春熙路',宽窄巷子景区:'宽窄巷子',成都武侯祠博物馆:'武侯祠',武侯祠博物馆:'武侯祠',
+   成都杜甫草堂博物馆:'杜甫草堂',杜甫草堂博物馆:'杜甫草堂',成都大熊猫繁育研究基地:'大熊猫繁育研究基地',成都熊猫基地:'大熊猫繁育研究基地'},
+  北京:{故宫博物院:'故宫',北京故宫:'故宫',天坛公园:'天坛'},
+  杭州:{雷峰塔景区:'雷峰塔'},西安:{秦始皇帝陵博物院兵马俑博物馆:'秦始皇兵马俑',秦始皇兵马俑博物馆:'秦始皇兵马俑'}
+ };
+ function canonical(city,name){
+  city=city.replace(/市$/,'');
+  const n=String(name||'').normalize('NFKC').replace(/[\s·•‐‑—-]/g,'').toLowerCase();
+  const local=n.startsWith(city+'市')?n.slice(city.length+1):n;
+  const map=aliases[city];
+  return map&&Object.hasOwn(map,local)?map[local]:local;
+ }
+ function meters(a,b){
+  return 111320*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos((a.lat+b.lat)*Math.PI/360));
+ }
+ function same(city,a,b,allowCoords=true){
+  if(a.amap?.id&&a.amap.id===b.amap?.id||a.osm&&a.osm===b.osm)return true;
+  const x=canonical(city,a.name),y=canonical(city,b.name);
+  const d=meters(a,b);
+  if(allowCoords&&(d<0.08||Number.isFinite(d)&&a.lat.toFixed(6)===b.lat.toFixed(6)&&a.lon.toFixed(6)===b.lon.toFixed(6)))return true;
+  if(!x||!y)return false;
+  if(x===y)return true;
+  const stem=n=>n.replace(/(?:商业步行街|步行街|风景名胜区|旅游景区|风景区|景区)$/,'');
+  return d<=600&&stem(x).length>=2&&stem(x)===stem(y);
+ }
  function published(p){
-  const city=p.city.replace(/市$/,'');
-  if(city==='杭州'&&p.name==='灵隐寺'&&Math.hypot(p.lat-30.2428,p.lon-120.0968)<0.012)
+  const city=p.city.replace(/市$/,''),name=canonical(city,p.name);
+  const near=(lat,lon,r)=>meters(p,{lat,lon})<=r;
+  if(city==='杭州'&&name==='灵隐寺'&&near(30.2428,120.0968,1200))
    return {source:'灵隐寺公告',url:'https://www.lingyinsi.org/list_57_2.html',raw:'07:30–18:00，17:30 停止入寺',rules:[{days:all(),slots:[[450,1080,1050]]}]};
-  if(city==='北京'&&['故宫','故宫博物院'].includes(p.name)&&Math.hypot(p.lat-39.9163,p.lon-116.3972)<0.018)
+  if(city==='北京'&&name==='故宫'&&near(39.9163,116.3972,1800))
    return {source:'故宫博物院',url:'https://www.dpm.org.cn/Visit.html',raw:'周一通常闭馆，4–10 月 08:30–17:00，其余月份 08:30–16:30。节假日另核',
     rules:[{days:[0,2,3,4,5,6],months:[4,5,6,7,8,9,10],slots:[[510,1020,960]]},
            {days:[0,2,3,4,5,6],months:[11,12,1,2,3],slots:[[510,990,930]]}]};
+  if(city!=='成都')return null;
+  if(name==='春熙路'&&near(30.6555,104.0811,1500)||name==='宽窄巷子'&&near(30.6697,104.0567,1000))
+   return {source:'携程景点资料',url:'https://you.ctrip.com/sight/chengdu104/'+(name==='春熙路'?'138472':'63456')+'.html',
+    raw:'街区全天开放，沿街商铺各有营业时间',rules:[{days:all(),slots:[[0,1440]]}]};
+  if(name==='大熊猫繁育研究基地'&&near(30.7333,104.1458,2500))
+   return {source:'成都大熊猫繁育研究基地',url:'https://www.panda.org.cn/en/service/opentime/',
+    raw:'3–10 月 07:30–18:00，17:00 停止入园。11–2 月 08:00–17:30，16:30 停止入园',
+    rules:[{days:all(),months:[3,4,5,6,7,8,9,10],slots:[[450,1080,1020]]},{days:all(),months:[11,12,1,2],slots:[[480,1050,990]]}]};
+  if(name==='杜甫草堂'&&near(30.6600,104.0290,1000))
+   return {source:'成都杜甫草堂博物馆',url:'https://www.cddfct.cn/go-c18.htm',raw:'常规 09:00–18:00，17:00 停止售票。节假日及暑期延时以公告为准',
+    rules:[{days:all(),slots:[[540,1080]]}]};
+  if(name==='武侯祠'&&near(30.6463,104.0431,1000))
+   return {source:'成都武侯祠博物馆',url:'https://www.wuhouci.net.cn/',raw:'常规 09:00–18:00，17:00 停止售票。延时开放以公告为准',
+    rules:[{days:all(),slots:[[540,1080]]}]};
   return null;
  }
  function fromAmap(data){
   if(!data)return null;
   const raw=data.weekly?.trim();
-  if(!raw)return data.today?{source:'高德仅提供今日时段，不外推，按输入值',raw:data.today}:null;
-  const normalized=raw.replace(/全天开放|24小时开放|全天24小时/g,'00:00-24:00')
-   .replace(/每天|每日/g,'').replace(/：/g,':').replace(/周([一二三四五六日天])\s*[-至~]\s*([一二三四五六日天])/g,'周$1-周$2')
+  if(!raw)return data.today?{source:'高德仅提供今日时段，其他日期待核实',raw:data.today}:null;
+  const normalized=raw.replace(/^(?:全年|全周)\s*/,'').replace(/全天24小时(?:开放|营业)?|24小时(?:开放|营业)|全天开放|全天营业|全天/g,'00:00-24:00')
+   .replace(/每天|每日/g,'').replace(/星期|礼拜/g,'周').replace(/～/g,'-').replace(/、/g,',').replace(/：/g,':').replace(/周([一二三四五六日天])\s*[-至~]\s*([一二三四五六日天])/g,'周$1-周$2')
    .replace(/(周[一二三四五六日天])\s*[-至~]\s*周/g,'$1-周')
    .replace(/([一二三四五六日天])\s*:?[ ]*(?=\d|闭馆|休息)/g,'$1 ')
    .replace(/(\d{1,2}:\d\d)\s+(?=\d{1,2}:)/g,'$1,');
   const rules=parse(normalized);
-  return {source:rules?'高德每周营业时间':'高德时段需核对，按输入值',raw,rules};
+  if(rules&&data.today&&data.date){
+   const today=parse(data.today.trim().replace(/^(?:全天开放|全天营业|24小时营业)$/,'24/7').replace(/^(?:闭馆|休息|暂停营业|不开放)$/,'off')
+    .replace(/(\d{1,2}:\d\d)\s+(?=\d{1,2}:)/g,'$1,'));
+   if(today?.length===1&&today[0].days.length===7){
+    const slots=today[0].slots;
+    if(JSON.stringify(slots)!==JSON.stringify(slotsAt({rules},data.date)))rules.push({...today[0],date:data.date});
+   }
+  }
+  return {source:rules?'高德每周营业时间':'高德时段需核对',raw:rules?.at(-1)?.date?raw+'，'+data.date+' 例外时段为'+data.today:raw,rules};
  }
- const memo=new Map();
+ function describe(slots){
+  if(!slots.length)return '当日不开放';
+  if(slots.length===1&&slots[0][0]===0&&slots[0][1]===1440&&!slots[0][2])return '全天开放';
+  return slots.map(([a,b,last])=>fmt(a)+'–'+fmt(b)+(last?'（'+fmt(last)+' 停止入场）':'')).join('、');
+ }
+ function summary(h,date){
+  if(!h.rules)return '开放时间待核实';
+  const uniform=h.rules.length===1&&h.rules[0].days.length===7&&!h.rules[0].months;
+  if(uniform)return describe(h.rules[0].slots);
+  if(!date)return '按游览日期核对';
+  return date.slice(5).replace('-','月')+'日 · '+describe(slotsAt(h,date));
+ }
+ function match(p,hits){
+  const candidates=hits.filter(q=>same(p.city,p,q,false)&&meters(p,q)<600);
+  return candidates.length===1?candidates[0]:null;
+ }
  async function lookup(p,offline){
   const fixed=published(p);
-  if(fixed)return fixed;
-
   let info=fromAmap(p.amap);
+  if(fixed){
+   if(fixed.source==='携程景点资料'&&info?.rules&&summary(info)!=='全天开放')return info;
+   return fixed;
+  }
   if(info?.rules)return info;
-  if(!offline&&!p.amap&&Domestic.enabled()){
+  if(offline)return info||{source:'离线模式未查询'};
+  if(Domestic.enabled()){
    try{
-    const hits=await Domestic.places(p.city,p.name);
-    const nearby=hits.filter(q=>q.name===p.name&&Math.hypot(q.lat-p.lat,q.lon-p.lon)<0.003);
-    if(nearby.length===1)info=fromAmap(nearby[0].amap);
+    const data=p.amap||match(p,await Domestic.places(p.city,p.name))?.amap;
+    info=fromAmap(data)||info;
+    if(!info?.rules&&data?.id)info=fromAmap(await Domestic.detail(data.id))||info;
     if(info?.rules)return info;
    }catch{}
   }
-  if(info)return info;
-  const cacheKey=JSON.stringify([p.city,p.name,p.osm,TripRoutes.key(p)]);
-  if(memo.has(cacheKey))return memo.get(cacheKey);
-  if(offline)return {source:'离线未查，按输入值'};
-  let osm=p.osm;
-  if(!osm){
-   const hits=await TripRoutes.photon(p.city,p.name);
-   const nearby=hits.filter(q=>q.name===p.name&&q.osm&&Math.hypot(q.lat-p.lat,q.lon-p.lon)<0.005);
-   if(nearby.length===1)osm=nearby[0].osm;
-  }
-  if(!/^(node|way|relation)\/\d+$/.test(osm))return {source:'未唯一匹配地点，按输入值'};
-  const response=await fetch('https://api.openstreetmap.org/api/0.6/'+osm+'.json',{credentials:'omit',signal:AbortSignal.timeout(9000)});
-  if(!response.ok)throw Error('查询失败');
-  const raw=(await response.json()).elements?.[0]?.tags?.opening_hours;
-  const rules=parse(raw);
-  const result={source:rules?'OpenStreetMap':raw?'规则复杂，按输入值':'地图未注明，按输入值',raw,rules,url:'https://www.openstreetmap.org/'+osm};
-  memo.set(cacheKey,result);return result;
+  try{
+   const osm=p.osm||match(p,await TripRoutes.photon(p.city,p.name))?.osm;
+   if(!/^(node|way|relation)\/\d+$/.test(osm))return info||{source:'未找到唯一匹配的地点'};
+   const response=await fetch('https://api.openstreetmap.org/api/0.6/'+osm+'.json',{credentials:'omit',signal:AbortSignal.timeout(9000)});
+   if(!response.ok)throw Error();
+   const raw=(await response.json()).elements?.[0]?.tags?.opening_hours;
+   const rules=parse(raw);
+   if(info&&!rules)return info;
+   return {source:rules?'OpenStreetMap':raw?'地图时段需核对':'地图未注明时段',raw,rules,url:'https://www.openstreetmap.org/'+osm};
+  }catch{return info||{source:'未能查询到开放时间'}}
  }
- function display(row,h){
-  const note=row.querySelector('.hours-note');
-  note.textContent=h.source+(h.raw?' · '+h.raw:'');
+ const field=(row,k)=>row.querySelector('[data-visit="'+k+'"]');
+ function show(row,plannedDate){
+  const h=row.hours,note=row.querySelector('.hours-note'),label=row.querySelector('.hours-value');
+  const auto=row.querySelector('.auto-hours').checked;
+  label.parentElement.hidden=!auto;
+  for(const input of ['open','close'])field(row,input).parentElement.hidden=auto;
+  row.querySelector('.retry-hours').hidden=!auto||!h||!!h.rules;
+  row.classList.toggle('hours-missing',auto&&!!h&&!h.rules);
+  if(!auto){note.textContent='手动时段 · 每天适用';return}
+  if(!h){row.querySelector('.hours-readout span').textContent='开放时间';label.textContent=row.pending?'正在查询开放时间…':'请补齐地点信息';note.textContent='';return}
+  const date=plannedDate||stations.find(t=>t.id===row.dataset.id)?.arrivalDate;
+  const value=summary(h,date);
+  const dated=/^\d{2}月/.test(value);
+  row.querySelector('.hours-readout span').textContent=dated?(plannedDate?'游览日开放时间':'到达日开放时间'):'开放时间';
+  label.replaceChildren();
+  for(const part of value.split(/(\d{2}:\d{2}–\d{2}:\d{2})/)){
+   if(!part.includes('–'))label.append(part);
+   else{const range=document.createElement('span');range.textContent=part;label.append(range)}
+  }
+  note.textContent=h.source+(h.raw?' · '+h.raw:'')+(!h.rules?'。暂按行程空档安排，可取消自动查询后手填。':'');
   if(h.url){
    const a=document.createElement('a');a.textContent=' 查看来源';a.href=h.url;a.target='_blank';a.rel='noreferrer';note.append(a);
   }
-  const slots=h.rules?.find(r=>r.slots.length)?.slots,slot=slots?.[0];
-  if(slot){
-   row.querySelector('[data-visit=open]').value=fmt(slot[0]);
-   row.querySelector('[data-visit=close]').value=fmt(Math.min(1439,slots.at(-1)[1]));
-  }
+  // Pre-fill a manual override only for a single, invariant time window.
+  const slots=h.rules?.length===1&&h.rules[0].days.length===7&&!h.rules[0].months?h.rules[0].slots:[];
+  const single=slots.length===1&&slots[0][1]<1440?slots[0]:null;
+  field(row,'open').value=single?fmt(single[0]):'';
+  field(row,'close').value=single?fmt(single[1]):'';
  }
- function reset(row,field){
-  if(['name','lat','lon'].includes(field)){
-   delete row.dataset.osm;delete row.amap;
-   if(row.autoRule){
-    row.querySelector('[data-visit=open]').value='09:00';
-    row.querySelector('[data-visit=close]').value='18:00';
-    delete row.autoRule;
-   }
-  }
-  if(['open','close'].includes(field)){
-   row.querySelector('.auto-hours').checked=false;
-   delete row.autoRule;
-  }
-  if(['open','close','name','lat','lon'].includes(field)||field==='auto'){
-   row.querySelector('.hours-note').textContent=row.querySelector('.auto-hours').checked?'生成时自动核对':'手动时段 · 每天适用';
-  }
+ function clear(row){
+  row.pending=null;row.hours=null;row.lookupId=null;
+  clearTimeout(row.delay);
+ }
+ function update(row,force=false){
+  if(!row.querySelector('.auto-hours').checked){clear(row);show(row);return}
+  const p={city:row.dataset.city,name:field(row,'name').value.trim(),lat:field(row,'lat').valueAsNumber,
+   lon:field(row,'lon').valueAsNumber,amap:row.amap,osm:row.dataset.osm};
+  if(!p.name||!TripRoutes.valid(p)){clear(row);show(row);return}
+  const offline=$('routingMode').value==='offline';
+  const id=JSON.stringify([p,offline,Domestic.enabled()]);
+  if(!force&&row.lookupId===id){show(row);return row.pending}
+  clear(row);row.lookupId=id;
+  const job=lookup(p,offline).catch(()=>({source:'开放时间查询失败'})).then(h=>{
+   if(row.pending!==job)return;
+   row.hours=h;row.pending=null;show(row);
+  });
+  row.pending=job;show(row);
+  return job;
+ }
+ function reset(row,k){
+  if(['name','lat','lon'].includes(k)){
+   delete row.dataset.osm;delete row.amap;clear(row);
+   field(row,'open').value='';field(row,'close').value='';
+   show(row);row.delay=setTimeout(()=>{if(row.isConnected&&!row.hidden)update(row)},500);
+  }else if(k==='auto')update(row);
  }
  async function load(visits,offline,progress,rows){
   for(const [i,p] of visits.entries()){
-   if(!p.autoHours){p.hours={source:'手动时段'};continue}
-   progress('查询开放时间 · '+p.name+' （'+(i+1)+' / '+visits.length+'）');
-   try{p.hours=await lookup(p,offline)}catch{p.hours={source:'查询失败，按输入值'}}
+   if(!p.autoHours){p.hours={source:'手动时段',raw:p.open+'–'+p.close};continue}
+   progress('核对开放时间 · '+p.name+' （'+(i+1)+' / '+visits.length+'）');
    const row=rows[i];
-   if(p.hours.rules)row.autoRule=true;
-   display(row,p.hours);
-   p.open=row.querySelector('[data-visit=open]').value;p.close=row.querySelector('[data-visit=close]').value;
+   await update(row);
+   p.hours=row.hours||{source:'开放时间待核实'};
+   // Automatic schedules use the complete rules. Unknown hours remain unknown.
+   p.open=null;p.close=null;
   }
  }
- return {parse,published,fromAmap,load,display,reset};
+ return {parse,published,fromAmap,load,reset,update,show,clear,same,canonical,summary,slotsAt,describe};
 })();
 if(typeof module==='object'&&module.exports)module.exports=VisitHours;

@@ -17,7 +17,7 @@ const PickMap=(()=>{
   draw();
  }
  function init(){
-  map=L.map('pickMap',{scrollWheelZoom:false,zoomControl:true,worldCopyJump:true,minZoom:3,maxZoom:19});
+  map=L.map('pickMap',{fadeAnimation:false,scrollWheelZoom:false,zoomControl:true,worldCopyJump:true,minZoom:3,maxZoom:19});
   map.attributionControl.setPrefix(false);
   layer=L.layerGroup().addTo(map);
   restart=MapBase.attach(map,switchProjection);
@@ -64,7 +64,7 @@ const PickMap=(()=>{
   }
   points.forEach((p,i)=>pin(p,'picked',String(i+1)));
   if(base)pin(base,'base','住');
-  found.forEach(p=>pin(p,'found','?'));
+  found.filter(p=>!points.some(q=>VisitHours.same(city.name,p,q))).forEach(p=>pin(p,'found','?'));
   spots.forEach(p=>pin(p,'spot','+'));
   const signature=city.id+':'+city.name;
   if(shownCity!==signature||refit){

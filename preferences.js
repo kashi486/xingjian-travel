@@ -33,9 +33,16 @@ function scheduleHTML(st){
  const table=result.config.routing.tables[st.city];
  const reference=table?.source==='AMap'&&table.clock?'<p class="tip">高德参考出发时间 '+esc(table.date+' '+table.clock)+'，各天沿用。出行前请核对班次。</p>':'';
  const sources=result.config.visits.filter(p=>p.cityId===st.city).map(p=>'<div class="tip">'+esc(p.name+' · '+p.hours.source+(p.hours.raw?' · '+p.hours.raw:''))+'</div>').join('');
+ function opening(node,date){
+  const p=result.config.visits.find(p=>p.cityId===st.city&&p.name===node.name);
+  if(!p?.autoHours)return '';
+  if(!p.hours.rules)return ' · 开放时间待核实';
+  const desc=VisitHours.describe(VisitHours.slotsAt(p.hours,date));
+  return ' · '+(desc==='全天开放'?desc:'开放时段 '+desc);
+ }
  const skipped=st.schedule.unscheduled.map(p=>'<p class="tip">未排入 · '+esc(p.name)+'　'+esc(p.reason)+'</p>').join('');
  return reference+sources+st.schedule.days.filter(d=>d.nodes.length).map(d=>{
-  const items=[...d.nodes.map(p=>[p.start,p.end,p.name+' · 游览 '+p.minutes+' 分钟','stop']),
+  const items=[...d.nodes.map(p=>[p.start,p.end,p.name+' · 游览 '+p.minutes+' 分钟'+opening(p,d.date),'stop']),
    ...d.legs.map(l=>[l.start,l.end,l.from+' → '+l.to+' · '+mode+' '+l.minutes+' 分钟'+(l.distanceUnknown?'':' · '+l.distanceKm.toFixed(1)+' km')+(l.details?' ｜'+l.details:''),'road'])].sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]));
   let last=d.start,html='';
   for(const [start,end,text,cls] of items){
@@ -54,6 +61,7 @@ function ledger(v){
 function showChoices(r,labels,selectedIndex){
  const notes=[r.config.mode==='single'?'仅展示本次搜索发现的最低价方案。':'标签仅比较本次候选。综合折中按各项归一化后距理想点最近选取。'];
  const v=r.plans[selectedIndex].v,route=r.config.routing;
+ Picker.showDates(v.stays);
  ledger(v);
  $('pickPrompt').hidden=v.commuteKnown;
  const partial=v.commuteKnown&&v.unplannedCities.length;
@@ -67,7 +75,7 @@ function showChoices(r,labels,selectedIndex){
   const distances=Object.values(route.tables).flatMap(t=>t.snap);
   if(distances.length)notes.push('候选地点至路网最远约 '+Math.max(...distances)+' 米，接驳未计入。');
   const unsure=r.config.visits.filter(p=>p.autoHours&&!p.hours.rules);
-  if(unsure.length)notes.push(unsure.map(p=>p.name).join('、')+' 开放时间未核实，按输入时段排程。');
+  if(unsure.length)notes.push(unsure.map(p=>p.name).join('、')+' 开放时间待核实，仅按行程空档暂排，请出发前确认。');
   notes.push('净游玩只计计划停留，不含等候、空档或排队。');
   if(v.unplannedCities.length)notes.push(v.unplannedCities.join('、')+' 未选景点，时段计入未安排，通勤和净游玩仅汇总其他城市。');
   if(r.pricing.mode==='imported'&&[...r.pricing.hotels,...(r.pricing.hotelStays||[])].some(h=>!TripRoutes.valid(h)&&r.config.visits.some(p=>p.cityId===h.city)))notes.push('有景点的城市已排除缺少位置的酒店。');
@@ -81,6 +89,7 @@ function showChoices(r,labels,selectedIndex){
  }
 }
 window.addEventListener('travel-plan-cleared',()=>{
+ Picker.showDates();
  $('timeLedger').hidden=$('pickPrompt').hidden=true;$('shortcuts').replaceChildren();$('qualityNote').textContent='请生成新方案。';routeHint();
 });
 

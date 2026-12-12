@@ -27,3 +27,16 @@ https://lbs.amap.com/api/webservice/guide/api-advanced/search
 高德驾车、步行和公交每批最多 100 个有向路段，不含酒店之间的路线。高德驾车或步行失败时整批改用 OSRM，公交可手填。
 https://lbs.amap.com/api/webservice/guide/api/newroute
 站外查看使用 https://lbs.amap.com/api/uri-api/guide/search/search
+
+2026-12-12 景点别名与开放时间
+春熙路和春熙路步行街合并为一处。春熙路、宽窄巷子的全天开放指户外街区，不代表店铺营业时间。
+https://you.ctrip.com/sight/chengdu104/138472.html
+https://you.ctrip.com/sight/chengdu104/63456.html
+成都大熊猫繁育研究基地分季节入园与闭园时间
+https://www.panda.org.cn/en/service/opentime/
+成都武侯祠博物馆、成都杜甫草堂博物馆常规开放时间（停止售票时间单独列出）
+https://www.wuhouci.net.cn/
+https://www.cddfct.cn/go-c18.htm
+上述资料为核对日可见的常规时段。临时通知、延时服务、限流和节假日调整请查当日公告。
+其他地点从高德地点搜索或 ID 查询读取每周规则，必要时查 OpenStreetMap。不能确认的时段会标记待核实。
+https://lbs.amap.com/api/webservice/guide/api-advanced/newpoisearch

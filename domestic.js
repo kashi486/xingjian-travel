@@ -55,6 +55,15 @@ const Domestic=(()=>{
   const point=locationOf(district?.center);
   return point?[{...point,name:city}]:[];
  }
+ function business(poi){
+  return {id:text(poi.id),date:new Date(Date.now()+8*3600000).toISOString().slice(0,10),weekly:text(poi.business?.opentime_week),today:text(poi.business?.opentime_today)};
+ }
+ async function detail(id){
+  if(!/^[a-z0-9_-]{3,64}$/i.test(id))return null;
+  const data=await request('v5/place/detail',{id,show_fields:'business'},key());
+  const hit=data.pois?.find(poi=>poi.id===id);
+  return hit?business(hit):null;
+ }
  async function places(city,term,kind=''){
   const args=term?{keywords:term}:{};
   if(kind)args.types=kind==='hotel'?'100000':'110000';
@@ -74,11 +83,10 @@ const Domestic=(()=>{
    if(text(poi.cityname)&&![poi.cityname,poi.adname].some(n=>plain(text(n))===plain(city)))continue;
    seen.add(id);
    const address=[poi.cityname,poi.adname,poi.address].map(text).filter(Boolean).join(' ');
-   const weekly=text(poi.business?.opentime_week),today=text(poi.business?.opentime_today);
-   hits.push({...point,name,address,amap:{weekly,today}});
+   hits.push({...point,name,address,amap:business(poi)});
   }
   return hits;
  }
- return {enabled,key,request,places,center,project,unproject};
+ return {enabled,key,request,places,detail,center,project,unproject};
 })();
 if(typeof module==='object'&&module.exports)module.exports=Domestic;

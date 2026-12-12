@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20261212h">
+<link rel="stylesheet" href="style.css?v=20261212j">
 </head>
 <body>
 <header class="topbar">
@@ -146,7 +146,7 @@
         <div id="demoOrigin"></div>
         <div class="title selection"><strong id="visitCount" aria-live="polite">尚未选择景点</strong><button type="button" id="addVisit">＋ 手动添加</button></div>
         <div id="visitRows"></div>
-        <p class="tip">生成时优先用已收录的景区公告，其他地点优先查高德每周营业时间，缺失时查 OpenStreetMap。未核实时按输入值，默认 09:00–18:00。节假日请另核，手改时间按每天生效。每天最多排 5 处。取消“必去”后，时间不够时可跳过。</p>
+        <p class="tip">选点后自动查询开放时间。按周或季节变化的景点先显示到达日时段，生成后显示实际游览日时段。待核实的地点仅按行程空档暂排，可取消自动查询后手填。节假日及临时调整以景区公告为准。每天最多排 5 处。</p>
         <label>市内通勤<select id="routingMode">
           <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 高德</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
         </select></label>
@@ -252,6 +252,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212g"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212g"></script><script src="domestic.js?v=20261212g"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212g"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212g"></script><script src="picker.js?v=20261212h"></script><script src="preferences.js?v=20261212g"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
+<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212j"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212g"></script><script src="domestic.js?v=20261212j"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212j"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212j"></script><script src="picker.js?v=20261212j"></script><script src="preferences.js?v=20261212j"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
 </body>
 </html>
