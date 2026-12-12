@@ -53,7 +53,7 @@ function normalize(q,t,party){
    const elapsed=world.flightMinutes(t.fromName,t.toName,ms(departure),ms(arrival)),e=q.evidence;
    if(e?.internationalFare!==true||e.priceBasis!=='expanded_tax_included'||e.taxIncluded!==true||
       elapsed<=0||elapsed!==e.flightMinutes||sourceUrl.href!==target.href||q.connections!==0||q.price<=0||
-      !/^[A-Z0-9]{2}\d{2,4}$/.test(q.number)||!text(e.originAirport,'起飞机场',80)||!text(e.destinationAirport,'到达机场',80))
+      !/^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{2,4}$/.test(q.number)||!text(e.originAirport,'起飞机场',80)||!text(e.destinationAirport,'到达机场',80))
     throw Error('境外航班的当日直飞、当地时刻或含税套餐无法核对');
    provenance.estimated=true;provenance.verification='structural_fields_only';
   }
@@ -77,6 +77,7 @@ function hotelReviewCandidates(item,t,party){
   try{
    validateHotelCheckout(q,t,party,new URL(q.sourceUrl));
    const name=text(q.name,'酒店名称'),roomType=text(q.roomType,'房型');
+   if(t.international&&!world.privateRoom(roomType))continue;
    const capturedAt=new Date(text(q.capturedAt,'采集时间',64)).toISOString();
    const accountDiscounts=discountLabels.filter(label=>Array.isArray(q.evidence.accountDiscounts)&&q.evidence.accountDiscounts.includes(label));
    const row={...hotelGeo(q,t),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts};
@@ -152,7 +153,7 @@ function reviewMessage(tasks,snapshot){
  return '已取得 '+snapshot.flights.length+' 条航班报价。'+missing.map(t=>t.cityName).join('、')+'共有 '+count+' 笔整段住宿结算价待核对。'+(missingReferenceTasks(tasks,snapshot).length?'请逐站核对或重新采集。':'可按参考价生成，也可逐站核实税费及优惠资格后使用完整含税价。');
 }
 function referenceRows(t,snapshot){
- return (snapshot.hotelCheckoutCandidates||[]).filter(q=>sameStay(q,t)&&['unknown','included'].includes(q.referenceTax));
+ return (snapshot.hotelCheckoutCandidates||[]).filter(q=>sameStay(q,t)&&['unknown','included'].includes(q.referenceTax)&&(!t.international||world.privateRoom(q.roomType)&&q.localTaxPending===true));
 }
 function missingReferenceTasks(tasks,snapshot){
  return missingTasks(tasks,snapshot).filter(t=>!referenceRows(t,snapshot).length);

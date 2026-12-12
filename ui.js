@@ -129,6 +129,7 @@
         set('qRaw','');
         const detail = new URL('https://hotels.ctrip.com/hotels/detail/');
         for (const [k,v] of Object.entries({cityId:t.cityId,hotelId:checkout.hotel,checkIn:t.checkIn,checkOut:t.checkOut,adult:1,children:0,crn:1})) detail.searchParams.set(k,v);
+        if(t.international)detail.searchParams.set('curr','CNY');
         set('qUrl',detail.href);
         const captured = new Date(checkout.capturedAt);
         set('qTime',new Date(captured.getTime()-captured.getTimezoneOffset()*60000).toISOString().slice(0,16));

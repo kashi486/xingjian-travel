@@ -36,6 +36,9 @@
  function markCities(list){
   return international(list)?list.map(c=>({...c,timezone:zone(c.name)})):list;
  }
- const api={cities,city,localName,within,zone,international,offset,localStamp,flightMinutes,markCities};
+ // One room must be comparable across hotels. A single hostel bed is not a room.
+ const roomRestrictions=/宿舍|床位|多人间|混合间|男女混住|合住房|胶囊|太空舱|太空艙|仅限[男女]|只限[男女]|[男女](?:性|士|生|子)(?:专用|限定|专属|专享|専用|房|間)|女宾|男宾|ドミトリー|カプセル|dormitor|\bdorm\b|bed in (?:a |an )?|(?:male|female|women|men)[ -]only|capsule/i;
+ const privateRoom=room=>typeof room==='string'&&!!room.trim()&&!roomRestrictions.test(room.normalize('NFKC'));
+ const api={cities,city,localName,within,privateRoom,zone,international,offset,localStamp,flightMinutes,markCities};
  if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelWorld=api;
 })(globalThis);
