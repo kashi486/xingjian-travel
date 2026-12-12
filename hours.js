@@ -66,10 +66,10 @@ const VisitHours=(()=>{
   const city=p.city.replace(/市$/,''),name=canonical(city,p.name);
   const near=(lat,lon,r)=>meters(p,{lat,lon})<=r;
   if(city==='东京'&&name==='浅草寺'&&near(35.714765,139.796655,350))
-   return {source:'浅草寺 · 本堂',url:'https://www.senso-ji.jp/guide/guide04.html',raw:'本堂 4–9 月 06:00–17:00，10–3 月 06:30–17:00',
+   return {source:'浅草寺 · 本堂',url:'https://www.senso-ji.jp/guide/guide04.html',raw:'4–9 月 06:00–17:00，10–3 月 06:30–17:00',
     rules:[{days:all(),months:[4,5,6,7,8,9],slots:[[360,1020]]},{days:all(),months:[10,11,12,1,2,3],slots:[[390,1020]]}]};
   if(city==='东京'&&name==='东京塔'&&near(35.65858,139.745433,250))
-   return {source:'东京塔 · 主展望台',url:'https://ticket.tokyotower.co.jp/en/staff_column/',raw:'主展望台 09:00–23:00，22:30 最后入场',rules:[{days:all(),slots:[[540,1380,1350]]}]};
+   return {source:'东京塔 · 主展望台',url:'https://ticket.tokyotower.co.jp/en/staff_column/',raw:'09:00–23:00，22:30 最后入场',rules:[{days:all(),slots:[[540,1380,1350]]}]};
   if(city==='大阪'&&name==='大阪城天守阁'&&near(34.687315,135.526203,200))
    return {source:'大阪城天守阁',url:'https://osakacastle.net/guide/',raw:'09:00–18:00，17:30 最后入场，12 月 28 日至 1 月 1 日休馆',
     annualClosures:['12-28','12-29','12-30','12-31','01-01'],rules:[{days:all(),slots:[[540,1080,1050]]}]};
@@ -185,7 +185,7 @@ const VisitHours=(()=>{
    const a=document.createElement('a');a.textContent=' 查看来源';a.href=h.url;a.target='_blank';a.rel='noreferrer';note.append(a);
   }
   // Pre-fill a manual override only for a single, invariant time window.
-  const slots=h.rules?.length===1&&h.rules[0].days.length===7&&!h.rules[0].months?h.rules[0].slots:[];
+  const slots=!h.annualClosures&&h.rules?.length===1&&h.rules[0].days.length===7&&!h.rules[0].months?h.rules[0].slots:[];
   const single=slots.length===1&&slots[0][1]<1440?slots[0]:null;
   field(row,'open').value=single?fmt(single[0]):'';
   field(row,'close').value=single?fmt(single[1]):'';

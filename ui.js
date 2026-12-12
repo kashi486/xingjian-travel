@@ -189,19 +189,25 @@
       }
     }
   }
-  // A saved trip is restored only when the user chooses to replace the current settings.
-  try {
-    const saved = JSON.parse(localStorage.getItem(quoteKey) || 'null')?.snapshot;
-    if (saved?.automatic && !saved.automaticReady && saved.automaticTasks?.length) {
-      const resume = document.createElement('button');
-      resume.type = 'button'; resume.textContent = '继续上次未完成的行程';
-      missingBox.before(resume); resume.addEventListener('click', () => byId('qRestore').click());
-      byId('qRestore').addEventListener('click', () => {
-        if (snapshot.automatic && snapshot.automaticSignature === saved.automaticSignature) resume.remove();
-      });
-      byId('extQuery').addEventListener('click', () => resume.remove());
-    }
-  } catch { /* Manual restore displays its validation error if the saved data is invalid. */ }
+  // The restore prompt and the button must use the same regional storage key.
+  const resume = document.createElement('button');
+  resume.type = 'button'; resume.hidden = true;
+  missingBox.before(resume);
+  function syncResume() {
+    resume.hidden = true;
+    if (extBusy || snapshot.automatic) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(quoteStorageKey()) || 'null')?.snapshot;
+      if (!saved?.automatic || saved.automaticReady || !saved.automaticTasks?.length) return;
+      resume.textContent = isInternational() ? '恢复上次日本机酒报价' : '继续上次未完成的行程';
+      resume.hidden = false;
+    } catch { /* Manual restore displays its validation error if the saved data is invalid. */ }
+  }
+  resume.addEventListener('click', () => byId('qRestore').click());
+  window.addEventListener('travel-config-change', syncResume);
+  byId('homeRegion').addEventListener('change', syncResume);
+  byId('extQuery').addEventListener('click', () => { resume.hidden = true; });
+  syncResume();
   byId('qRestore').addEventListener('click', () => {
     renderMissing();
     if (!autoQuoteGate || autoQuoteGate.state !== 'incomplete' || autoQuoteGate.signature !== extSignature()) return;

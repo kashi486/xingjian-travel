@@ -32,7 +32,11 @@ function scheduleHTML(st){
  const mode={walk:'步行',car:'驾车',transit:'公交 / 地铁'}[result.config.routing.mode];
  const table=result.config.routing.tables[st.city];
  const reference=table?.source==='AMap'&&table.clock?'<p class="tip">高德参考出发时间 '+esc(table.date+' '+table.clock)+'，各天沿用。出行前请核对班次。</p>':'';
- const sources=result.config.visits.filter(p=>p.cityId===st.city).map(p=>'<div class="tip">'+esc(p.name+' · '+p.hours.source+(p.hours.raw?' · '+p.hours.raw:''))+'</div>').join('');
+ const sources=result.config.visits.filter(p=>p.cityId===st.city).map(p=>{
+  const {source,raw}=p.hours;
+  const label=source===p.name||source.startsWith(p.name+' · ')?source:p.name+' · '+source;
+  return '<div class="tip">'+esc(label+(raw?' · '+raw:''))+'</div>';
+ }).join('');
  function opening(node,date){
   const p=result.config.visits.find(p=>p.cityId===st.city&&p.name===node.name);
   if(!p?.autoHours)return '';

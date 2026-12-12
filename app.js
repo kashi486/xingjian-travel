@@ -23,7 +23,7 @@ function isInternational(){
 function worldHint(){
  const abroad=isInternational(),hint=$('worldHint');
  hint.hidden=!abroad;
- if(abroad)hint.textContent='日本比北京快 1 小时。起降、住宿和景点按各地当地时间，航程已扣除时差。预算与报价均为人民币，住宿税可能另付。';
+ if(abroad)hint.textContent='日本比北京快 1 小时。起降、住宿和景点开放时间按当地时间显示，航程按时差换算。预算与报价均为人民币，住宿税可能另付。';
  if(snapshot.mode==='demo'){
   $('modeBadge').textContent=abroad?'日本行程 · 等待实际报价':'合成数据演示';
   $('source').textContent=abroad?'未使用示例价格。请在第 3 步查询机酒或录入实际报价。':'来源：'+snapshot.source+' ｜采集时间：'+snapshot.capturedAt+' ｜币种：'+snapshot.currency;

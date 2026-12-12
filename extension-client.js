@@ -75,7 +75,9 @@ $('extQuery').onclick=async()=>{
   const {tasks}=extPlan(),signature=extSignature();
   const retry=snapshot.automatic && !snapshot.automaticReady && snapshot.automaticSignature===signature;
   context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature,state:'pending'};
-  if(retry)context.retryTasks=$('priceSource').value==='auto'?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):TravelQuoteIngest.missingTasks(tasks,snapshot);
+  const missing=retry?($('priceSource').value==='auto'?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):TravelQuoteIngest.missingTasks(tasks,snapshot)):[];
+  // Once a whole reference batch is usable, an explicit query should refresh it.
+  if(missing.length)context.retryTasks=missing;
   else{extObservations=[];showReadback([]);$('extExport').disabled=true;}
   autoQuoteGate=context;
   invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在采集 · 暂停演示计算';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
@@ -95,7 +97,7 @@ $('extQuery').onclick=async()=>{
    const latest=Math.max(0,Math.floor(60*(constraints.arrive-constraints.ground)));
    return {...t,flightWindow:{earliest,latest}};
   });
-  await extResult(requested.length?await extCall('QUERY',requested):{status:'completed',results:[]},context);
+  await extResult(await extCall('QUERY',requested),context);
  }catch(e){if(context && context===autoQuoteGate && context.state!=='cancelled'){context.state=context.retryTasks?'incomplete':'failed';$('run').disabled=false;$('modeBadge').textContent='未取得完整查询报价';$('status').className='error';$('status').textContent='没有取得页面报价：'+e.message+(isInternational()?'\n请检查扩展后重试，也可手动录入人民币实际报价。':'\n也可以手动录入，或恢复示例数据体验。');}$('extStatus').textContent=e.message;}
  finally{extBusy=false;extCodes();}
 };
