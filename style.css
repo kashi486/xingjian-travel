@@ -302,7 +302,10 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:12px;text-align:center}
 .map-tools select{flex:1;min-width:0;margin:0;font-size:14px;padding:7px 28px 7px 9px}
 .map-tools button{white-space:nowrap;padding:6px 10px;font-size:13px}
 #mapStatus{font-size:12px;color:var(--brand-dark)}
-#domesticSettings{margin:12px 0;padding:10px 12px;background:#f1f7f4;border-radius:10px;color:#174937;font-size:14px}
+.map-settings{position:relative;margin:12px 0;padding:10px 12px;background:#f1f7f4;border-radius:10px;color:#174937;font-size:14px}
+#createAmapKey{position:absolute;right:12px;top:10px;padding:7px 10px;font-size:13px;min-height:36px;background:var(--brand-dark);color:white;white-space:nowrap}
+#createAmapKey:hover{background:#104b39}
+#domesticSettings>summary{margin-right:130px;min-height:36px;display:flex;align-items:center;flex-wrap:wrap}
 #domesticSettings summary{cursor:pointer;font-weight:650}
 #domesticSettings summary span{font-size:13px;font-weight:450;margin-left:6px}
 #domesticSettings .two{margin-top:10px}
@@ -311,6 +314,7 @@ footer{padding:36px 0 48px;color:var(--muted);font-size:12px;text-align:center}
 .place-actions button{font-size:13px;padding:6px 10px}
 .place-actions a{margin-left:auto}
 #pickMap[data-engine=amap]{max-width:1024px}
-@media(max-width:560px){#domesticSettings .two{grid-template-columns:1fr}#domesticSettings summary span{display:block;margin:4px 0 0}}
+@media(max-width:560px){#domesticSettings .two{grid-template-columns:1fr}#domesticSettings>summary{display:block}#domesticSettings summary span{display:block;margin:4px 0 0}}
 #domesticSettings>summary,#mapBox>summary{position:relative;padding-right:24px}
 #domesticSettings>summary::after,#mapBox>summary::after{right:4px;border-color:var(--brand-dark)}
+@media(max-width:380px){#createAmapKey{position:static;width:100%;margin-bottom:8px}#domesticSettings>summary{margin-right:0}}

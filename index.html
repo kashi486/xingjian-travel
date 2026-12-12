@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20261212g">
+<link rel="stylesheet" href="style.css?v=20261212h">
 </head>
 <body>
 <header class="topbar">
@@ -106,15 +106,19 @@
       <section class="step card" id="places" aria-labelledby="placesTitle">
         <header class="step-head"><span class="num">2</span><div><h2 id="placesTitle">想去哪儿玩？</h2><p>点选景点加入行程，或按名称搜索。未选景点的城市只算可用时段。</p></div></header>
         <div id="placeTabs" class="chips" aria-label="选择目的地"></div>
-        <details id="domesticSettings">
-          <summary>国内地图设置 <span id="serviceHint"></span></summary>
-          <div class="two">
-            <label>地点与步行、驾车路线<select id="mapService"><option value="auto">优先高德 · 自动备用</option><option value="open">开放地图 · Photon / OSRM</option></select></label>
-            <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="可选，仅本页有效"></label>
-          </div>
-          <p class="tip">填入个人 <a href="https://console.amap.com/" target="_blank" rel="noreferrer">Web 服务 Key</a> 后，优先向高德查询底图、地点、开放时间及路线。地图移动和查询消耗配额。密钥仅在当前页面使用，刷新后需重填。</p>
-          <p class="tip">未填写或查询失败时，改用开放地图服务。公交需高德 Key 或手动填写。城市、搜索词、坐标会发给相应服务商。高德坐标与 WGS84 近似换算，请核对入口。</p>
-        </details>
+        <div class="map-settings">
+          <a id="createAmapKey" class="primary" href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener noreferrer" aria-label="创建高德 Key（在新标签页打开高德「我的应用」）">创建高德 Key ↗</a>
+          <details id="domesticSettings">
+            <summary>国内地图设置 <span id="serviceHint"></span></summary>
+            <div class="two">
+              <label>地点与步行、驾车路线<select id="mapService"><option value="auto">优先高德 · 自动备用</option><option value="open">开放地图 · Photon / OSRM</option></select></label>
+              <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="可选，仅本页有效"></label>
+            </div>
+            <p class="tip">如果打开的是高德首页，请先登录，再点一次「创建高德 Key」。在「我的应用」中选择或创建应用，点击「添加 Key」，服务平台选「Web 服务」。<a href="https://lbs.amap.com/api/webservice/create-project-and-key" target="_blank" rel="noopener noreferrer">查看官方图解 ↗</a></p>
+            <p class="tip">填入个人 Key 后，优先向高德查询底图、地点、开放时间及路线。地图移动和查询消耗配额。密钥仅在当前页面使用，刷新后需重填。</p>
+            <p class="tip">未填写或查询失败时，改用开放地图服务。公交需高德 Key 或手动填写。城市、搜索词、坐标会发给相应服务商。高德坐标与 WGS84 近似换算，请核对入口。</p>
+          </details>
+        </div>
         <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace">在线搜索</button></div>
         <div class="place-actions">
           <button type="button" id="popularPlaces">热门景点</button>
@@ -248,6 +252,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212g"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212g"></script><script src="domestic.js?v=20261212g"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212g"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212g"></script><script src="picker.js?v=20261212g"></script><script src="preferences.js?v=20261212g"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
+<script src="engine.js?v=20261212d"></script><script src="daily-aco.js?v=20261212g"></script><script src="moea.js?v=20261212g"></script><script src="regions.js"></script><script src="query-plan.js?v=20261212d"></script><script src="intercity-example.js"></script><script src="app.js?v=20261212g"></script><script src="domestic.js?v=20261212g"></script><script src="transit.js?v=20261212g"></script><script src="routes.js?v=20261212g"></script><script src="hours.js?v=20261212g"></script><script src="map-base.js?v=20261212g"></script><script src="pick-map.js?v=20261212g"></script><script src="picker.js?v=20261212h"></script><script src="preferences.js?v=20261212g"></script><script src="quote-entry.js?v=20261212d"></script><script src="quote-ingest.js?v=20261212d"></script><script src="extension-compat.js"></script><script src="extension-client.js?v=20261212d"></script><script src="vision-schema.js?v=20261212d"></script><script src="screenshot-estimates.js?v=20261212d"></script><script src="screenshot-inbox.js?v=20261212d"></script><script src="ui.js?v=20261212d"></script>
 </body>
 </html>

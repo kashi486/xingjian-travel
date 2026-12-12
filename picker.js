@@ -60,7 +60,7 @@ const Picker=(()=>{
   const total=list.reduce((sum,r)=>sum+(val(r,'minutes').valueAsNumber||0),0);
   $('visitCount').textContent=list.length?'已选 '+list.length+' 个景点 · 计划 '+total+' 分钟':'尚未选择景点';
   const mode=$('routingMode').value;
-  $('serviceHint').textContent=Domestic.enabled()?'优先高德 · 已填 Key':$('mapService').value==='open'?'已选开放地图':'未填 Key · 使用开放地图';
+  $('serviceHint').textContent=Domestic.enabled()?'已填 Key · 优先高德':$('mapService').value==='open'?'已选开放地图':'未填 Key · 开放地图';
   $('transitSettings').hidden=mode!=='transit';$('manualBox').hidden=mode!=='manual';
   $('routePrivacy').textContent=mode==='offline'?'生成时不查地图。离线直线估算不含绕行。':
    mode==='transit'?'查询会将城市、地点坐标、参考日期和时刻发送到高德。结果为参考路线，并非实时班次。':
@@ -178,6 +178,7 @@ const Picker=(()=>{
  function updateService(){
   Transit.clearCache();clearSearch();invalidate();refresh();
  }
+ $('createAmapKey').addEventListener('click',()=>{$('domesticSettings').open=true});
  $('amapKey').oninput=updateService;
  $('amapKey').onchange=()=>PickMap.reload();
  $('mapService').onchange=()=>{updateService();PickMap.reload()};
