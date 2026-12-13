@@ -74,8 +74,67 @@ const TravelGA=(()=>{
   const t=world.instant(name,wall)+hours*H;
   return world.localStamp(name,t).getTime();
  }
+ // Decode the same hotel gene for a flight's destination and for the stay.
+ // Arrival on another local date can change both availability and price order.
+ function hotelOptions(s,cache,target,at,nights){
+  const checkIn=date(at),checkOut=date(at+nights*DAY);
+  const key=JSON.stringify([target,checkIn,nights]);
+  const cached=cache?.hotels.get(key);
+  if(cached)return cached;
+  const ids=[...new Set(s.hotels.filter(h=>h.city===target).map(h=>h.hotel))];
+  const nightly=ids.map(id=>{
+   const entries=Array.from({length:nights},(_,d)=>s.hotels.find(h=>h.city===target&&h.hotel===id&&h.date===date(at+d*DAY)));
+   if(!entries.every(h=>h&&(h.roomType??null)===(entries[0]?.roomType??null)))return null;
+   const {name,roomType,lat,lon}=entries[0];
+   return {id,name,roomType:roomType??null,price:moneySum(...entries.map(h=>h.price)),lat,lon};
+  }).filter(Boolean);
+  const stays=(s.hotelStays||[]).filter(h=>h.city===target&&h.checkIn===checkIn&&h.checkOut===checkOut)
+   .map(h=>({id:h.hotel,name:h.name,roomType:h.roomType??null,price:h.totalPrice,provenance:h.provenance,lat:h.lat,lon:h.lon}));
+  const options=nightly.concat(stays).sort((a,b)=>a.price-b.price);
+  cache?.hotels.set(key,options);
+  return options;
+ }
+ function endpoint(hotel){
+  if(!hotel)return ['@home'];
+  const {id,lon,lat}=hotel;
+  return Number.isFinite(lon)&&Number.isFinite(lat)?
+   [id+'@'+lon.toFixed(6)+','+lat.toFixed(6),String(id)]:[String(id)];
+ }
+ function transfer(table,keys,ground){
+  for(const key of keys){
+   if(!table||!Object.hasOwn(table,key))continue;
+   const route=table[key];
+   if(route?.unavailable)return null;
+   if(Number.isFinite(route?.minutes)&&route.minutes>=0)return route;
+  }
+  return {source:'manual',minutes:ground*60};
+ }
+ // Prices and schedules are fixed during a search. Keep the original quote
+ // index for transfers and the local arrival day for decoding the hotel gene.
+ function scheduleFor(s,cache,current,target,departDate,abroad,connections){
+  const key=JSON.stringify([current,target,departDate,connections]);
+  const cached=cache?.flights.get(key);
+  if(cached)return cached;
+  const flights=[],arrivals=new Map();
+  for(let i=0;i<s.flights.length;i++){
+   const f=s.flights[i];
+   if(f.from!==current||f.to!==target||f.departure.slice(0,10)!==departDate||
+      (!abroad&&f.arrival.slice(0,10)!==departDate)||f.connections>connections)continue;
+   const dep=Date.parse(f.departure.replace(' ','T')+'Z'),arr=Date.parse(f.arrival.replace(' ','T')+'Z');
+   const day=f.arrival.slice(0,10);
+   if(!arrivals.has(day))arrivals.set(day,arrivals.size);
+   flights.push({i,dep,arr,day});
+  }
+  flights.sort((a,b)=>s.flights[a.i].price-s.flights[b.i].price||a.dep-b.dep);
+  const schedule={flights,arrivals,windows:new Map()};
+  cache?.flights.set(key,schedule);
+  return schedule;
+ }
  function evaluate(g,s,c,cache){
   const lookup=Object.fromEntries(s.cities.map(x=>[x.id,x]));
+  const transfers=c.airportTransfers;
+  if(transfers&&!cache)cache={flights:new Map(),hotels:new Map()};
+  let originHotel=null;
   let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
   const legs=[],stays=[],reasons=[];let lodging=0,air=0,expectedLocalSpend=0,maxBudgetUtilization=0;
   const welcomeOffers=new Set();
@@ -91,32 +150,58 @@ const TravelGA=(()=>{
    const fromName=lookup[current].name,toName=lookup[target].name;
    const abroad=!!(world.city(fromName)||world.city(toName));
    const departDate=date(now), earliest=leg===0?stamp(departDate,c.leave):now;
-   const flightKey=JSON.stringify([current,target,departDate,earliest]);
-   let candidates=cache?.flights.get(flightKey);
-   if(!candidates){
-    candidates=s.flights.filter(f=>f.from===current&&f.to===target&&f.departure.slice(0,10)===departDate&&(abroad||f.arrival.slice(0,10)===departDate)&&f.connections<=c.connections)
-    .map(f=>{
-     const dep=Date.parse(f.departure.replace(' ','T')+'Z'),arr=Date.parse(f.arrival.replace(' ','T')+'Z');
-     const leave=afterHours(fromName,dep,-(c.ground+c.buffer)),reach=afterHours(toName,arr,c.ground);
-     return {...f,dep,arr,leave,reach};
-    })
-    .filter(f=>{
-     if(!(f.leave>=earliest&&f.reach<=stamp(date(f.arr),c.arrive)))return false;
-     if(!abroad)return true;
-     if(target===c.home)return f.reach<=stamp(c.end,24);
-     const rule=c.cities[target];
-     return date(f.reach)===date(f.arr)&&(!rule.arrivalDate||
-       (date(f.reach)>=rule.arrivalDate&&f.reach<stamp(rule.arrivalDate,24*(rule.flex+1))));
-    })
-    .sort((a,b)=>a.price-b.price||a.dep-b.dep);
-    cache?.flights.set(flightKey,candidates);
+   const schedule=scheduleFor(s,cache,current,target,departDate,abroad,c.connections);
+   const origin=transfers?endpoint(originHotel):null;
+   const destinations=transfers?[...schedule.arrivals.keys()].map(day=>{
+    if(target===c.home)return endpoint(null);
+    const options=hotelOptions(s,cache,target,stamp(day,0),g.nights[target]);
+    return options.length?endpoint(options[g.hotel[target]%options.length]):null;
+   }):null;
+   // Separate windows for each actual pair of endpoints, not for each of
+   // the many integer genes that can select the same pair.
+   const windowKey=transfers?JSON.stringify([earliest,origin,destinations]):earliest;
+   let group=schedule.windows.get(windowKey);
+   if(!group){
+    group={candidates:[]};
+    for(const {i,dep,arr,day} of schedule.flights){
+     let out=c.ground,inbound=c.ground,rides;
+     if(transfers){
+      const destination=destinations[schedule.arrivals.get(day)];
+      if(!destination){group.noHotel=true;continue;}
+      const table=transfers.byFlight?.[i];
+      const outTransfer=transfer(table?.out,origin,c.ground);
+      const inTransfer=transfer(table?.in,destination,c.ground);
+      if(!outTransfer||!inTransfer){group.unavailable=true;continue;}
+      out=outTransfer.minutes/60;inbound=inTransfer.minutes/60;
+      rides={outTransfer,inTransfer};
+     }
+     const leave=afterHours(fromName,dep,-(out+c.buffer)),reach=afterHours(toName,arr,inbound);
+     if(!(leave>=earliest&&reach<=stamp(day,c.arrive)))continue;
+     if(abroad||transfers){
+      if(target===c.home){
+       if(reach>stamp(c.end,24))continue;
+      }else{
+       const rule=c.cities[target];
+       if(date(reach)!==day||rule.arrivalDate&&
+          (day<rule.arrivalDate||reach>=stamp(rule.arrivalDate,24*(rule.flex+1))))continue;
+      }
+     }
+     group.candidates.push({...s.flights[i],dep,arr,leave,reach,...rides});
+    }
+    schedule.windows.set(windowKey,group);
    }
-   if(!candidates.length)return fail(`${lookup[current].name}→${lookup[target].name} ${departDate}：无符合离店、中转及到达时间限制的航班`);
+   const {candidates}=group;
+   if(!candidates.length){
+    if(group.unavailable)return fail(`${fromName}→${toName} ${departDate}：机场接驳不可达或时间无法衔接`);
+    if(group.noHotel)return fail(`${toName}：没有覆盖全部住宿夜晚的同一家酒店报价`);
+    return fail(`${fromName}→${toName} ${departDate}：无符合离店、中转及到达时间限制的航班`);
+   }
    const f=candidates[g.flight[leg]%candidates.length];
    const {leave,reach}=f;
    checkOffer(f.provenance);
    const flightMinutes=world.flightMinutes(fromName,toName,f.dep,f.arr);
-   const doorHours=abroad?flightMinutes/60+2*c.ground+c.buffer:(reach-leave)/H;
+   const doorHours=transfers?(flightMinutes+f.outTransfer.minutes+f.inTransfer.minutes)/60+c.buffer:
+    abroad?flightMinutes/60+2*c.ground+c.buffer:(reach-leave)/H;
    const localTimes=abroad?{
     departureZone:world.zone(fromName),arrivalZone:world.zone(toName),
     flightMinutes
@@ -134,18 +219,10 @@ const TravelGA=(()=>{
    const lastSleep=Math.max(stamp(date(reach+(nights-1)*DAY),23),roomAccess);
    const ready=Math.max(stamp(endDate,c.leave),afterHours(toName,lastSleep,c.rest));
    if(!Number.isFinite(ready)||date(ready)!==endDate)return fail(`${lookup[target].name}：休息时间不足以衔接离店日期，请核对当地时刻`);
-   const hotelKey=JSON.stringify([target,date(reach),nights]);
-   let options=cache?.hotels.get(hotelKey);
-   if(!options){
-   const hotelIds=[...new Set(s.hotels.filter(h=>h.city===target).map(h=>h.hotel))];
-   options=hotelIds.map(id=>{
-    const entries=Array.from({length:nights},(_,d)=>s.hotels.find(h=>h.city===target&&h.hotel===id&&h.date===date(reach+d*DAY)));
-    return entries.every(h=>h&&(h.roomType??null)===(entries[0]?.roomType??null))?{id,name:entries[0].name,roomType:entries[0].roomType??null,price:moneySum(...entries.map(h=>h.price)),lat:entries[0].lat,lon:entries[0].lon}:null;
-   }).filter(Boolean).concat((s.hotelStays||[]).filter(h=>h.city===target&&h.checkIn===date(reach)&&h.checkOut===endDate).map(h=>({id:h.hotel,name:h.name,roomType:h.roomType??null,price:h.totalPrice,provenance:h.provenance,lat:h.lat,lon:h.lon}))).sort((a,b)=>a.price-b.price);
-   cache?.hotels.set(hotelKey,options);
-   }
+   const options=hotelOptions(s,cache,target,reach,nights);
    if(!options.length)return fail(`${lookup[target].name}：没有覆盖全部住宿夜晚的同一家酒店报价`);
    const hotel=options[g.hotel[target]%options.length];
+   originHotel=hotel;
    const local=rule.expectedLocalSpend===undefined?legacyLocalSpend(s,target):rule.expectedLocalSpend;
    checkOffer(hotel.provenance);
    const stationCost=moneySum(f.price,hotel.price,local);

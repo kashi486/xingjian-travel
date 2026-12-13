@@ -8,7 +8,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
 <p id="extStatus" role="status" aria-live="polite">请在此浏览器登录携程。查价不会下单，完成后只关闭本次自动打开的页面。</p>
 <details class="help"><summary>查询范围与费用</summary>
 <p>扩展按行程顺序查价，自动导入完整报价。国内首程查首站到达日，境外首程查最早出发日。后续航段和返程查上一站离开日，酒店按入住和退房日期查询。</p>
-<p>选择可推迟日期后，整条路线按各站允许的最短推迟天数和假期余量顺延。扩展按出门、往返机场和到店时间筛选，每段最多查 3 条直飞航班，每站最多选 3 家酒店。</p>
+<p>选择可推迟日期后，整条路线按各站允许的最短推迟天数和假期余量顺延。扩展初筛航班，生成时再按实际接驳核对时间，每段最多查 3 条直飞航班，每站最多选 3 家酒店。</p>
 <p>国内航班核对套餐、机建和燃油费，境外航班按含税套餐估算。扩展读取酒店位置、逐晚房费、优惠和整段总额。境外只选独立客房，排除床位、胶囊房和限定人群房型。</p>
 <p>自动计算优先使用含税总价。酒店只有整段结算参考价时，按已核对的在线支付额估算。缺项不以示例价补齐。当地花费按各站填写的金额计算。</p>
 <p>请在预订前核对库存、成交价、行李、优惠资格及到店另付的税费。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录与来源</a></p></details>`;
@@ -107,8 +107,11 @@ $('extQuery').onclick=async()=>{
    const first=t.from===constraints.home;
    const earliestLeave=Math.max(constraints.leave*60,t.date===today?minuteNow:0,
      first?0:(23+constraints.rest-24)*60);
-   const earliest=Math.min(1440,Math.ceil(earliestLeave+60*(constraints.ground+constraints.buffer)));
-   const latest=Math.max(0,Math.floor(60*(constraints.arrive-constraints.ground)));
+   // Actual airport and hotel are only known after quote collection.
+   const auto=$('airportMode').value==='auto'&&!['manual','offline'].includes($('routingMode').value);
+   const reserve=id=>auto&&(id!==constraints.home||$('homePoint').value.trim())?0:constraints.ground;
+   const earliest=Math.min(1440,Math.ceil(earliestLeave+60*(reserve(t.from)+constraints.buffer)));
+   const latest=Math.max(0,Math.floor(60*(constraints.arrive-reserve(t.to))));
    return {...t,flightWindow:{earliest,latest}};
   });
   await extResult(await extCall('QUERY',requested),context);
@@ -148,7 +151,7 @@ const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.11.2',latest:'0.11.2'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.12.0',latest:'0.12.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);

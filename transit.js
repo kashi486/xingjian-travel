@@ -120,6 +120,6 @@ const Transit=(()=>{
   return tables;
  }
  function stationsDate(id){return typeof stations==='undefined'?null:stations.find(t=>t.id===id)?.arrivalDate}
- return {prepare,entered,parse,pairs,road,clearCache(){cache.clear()},clear(){cache.clear();manual.clear()}};
+ return {skeleton,prepare,entered,parse,pairs,road,clearCache(){cache.clear()},clear(){cache.clear();manual.clear()}};
 })();
 if(typeof module==='object'&&module.exports)module.exports=Transit;

@@ -137,3 +137,6 @@ SPDX-License-Identifier: Unicode-3.0
 首尔宫殿开放时间 https://royal.khs.go.kr/ENG/contents/R702000000.do ，节假日调休另核。
 境外各站按当地民用日期填写，时差由浏览器的 IANA 时区数据和日期计算。夏令时切换时遇到重复或不存在的当地时刻需另选班次。
 未匹配城市查询标识的目的地补自 GeoNames 主城、行政中心和部分人口较多的城市，仅供地图定位、实际报价手动录入与规划。
+机场参考位置：OurAirports（公共领域）及 airportsdata（MIT，许可见 airport-data.js）。航站楼车站坐标来自 Wikidata（CC0，条目见 airports.js）。
+日本铁路：国土交通省 国土数値情報 鉄道 N02-25（CC BY 4.0），行间加工站点、轨道和换乘关系。https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html
+运行时间与候车时间系估算，机场参考来源见 rail-network.js。柏林 v6.bvg.transport.rest，瑞士 transport.opendata.ch。驾车按 OSRM / © OpenStreetMap contributors 估时。

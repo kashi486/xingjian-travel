@@ -265,10 +265,10 @@ const TripRoutes = (() => {
  const valid=p=>Number.isFinite(p?.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
  const cache=new Map();
  let nextRequest=0;
- async function read(url,headers={}){
+ async function read(url,headers={},signal){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
   try{
-   const res=await fetch(url,{signal:controller.signal,credentials:'omit',headers});
+   const res=await fetch(url,{signal:signal?AbortSignal.any([controller.signal,signal]):controller.signal,credentials:'omit',headers});
    if(res.ok)return await res.json();
    throw Error('HTTP '+res.status);
   }finally{clearTimeout(timer)}
@@ -341,13 +341,13 @@ const TripRoutes = (() => {
    return {lat,lon,name:a.name,address,osm:type&&Number.isSafeInteger(a.osm_id)?type+'/'+a.osm_id:null};
   }).filter(p=>valid(p)&&p.name);
  }
- async function table(points,mode){
+ async function table(points,mode,signal){
   const coordinates=points.map(key),url=providers[mode]+coordinates.join(';')+'?annotations=duration,distance';
   if(cache.has(url))return cache.get(url);
   await new Promise(r=>setTimeout(r,Math.max(0,nextRequest-Date.now())));
   nextRequest=Date.now()+1100;
   let data;
-  try{data=await read(url)}catch{throw Error('路网服务暂时无法连接，请重试，或手动选择离线估算。')}
+  try{data=await read(url,{},signal)}catch{throw Error('路网服务暂时无法连接，请重试，或手动选择离线估算。')}
   if(data.code!=='Ok')throw Error('未取得路网数据，请检查地点或更换出行方式。');
   const snap=points.map((p,i)=>{
    const d=data.sources?.[i]?.distance;
@@ -386,7 +386,10 @@ const TripRoutes = (() => {
    groups.push({id,city,points,visits,hotels});
   }
   const abroad=groups.some(g=>world?.city(g.city.name));
-  if(abroad&&mode==='transit')throw Error('境外目的地请手填公交时间，或选择步行、驾车。');
+  if(abroad&&mode==='transit'){
+   const mobility=typeof module==='object'&&module.exports?require('./mobility'):TravelMobility;
+   return {mode,source:'regional',tables:await mobility.tables(groups,c,progress,options)};
+  }
   if(transit){
    const adapter=typeof module==='object'&&module.exports?require('./transit.js'):Transit;
    const tables=mode==='manual'?adapter.entered(groups):groups.length?await adapter.prepare(groups,c,progress,options):{};
@@ -420,6 +423,6 @@ const TripRoutes = (() => {
   }
   return routing;
  }
- return {search,photon,prepare,valid,key,landmarks,landmark,searchTerm};
+ return {table,search,photon,prepare,valid,key,landmarks,landmark,searchTerm};
 })();
 if(typeof module==='object'&&module.exports)module.exports=TripRoutes;

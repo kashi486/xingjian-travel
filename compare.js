@@ -36,6 +36,10 @@ function checked(t,d,now=Date.now()){
   if(d.departure.slice(0,10)!==t.date||(!t.international&&day!==t.date)||(t.arrivalDate&&day!==t.arrivalDate)||(t.returnBy&&day>t.returnBy))throw Error('航班当地日期与行程不符');
   const minutes=world.flightMinutes(t.fromName,t.toName,depart,arrival);
   if(!(minutes>0&&minutes<=24*60))throw Error('请按起降地当地时间核对直飞时长');
+  for(const key of ['originAirport','destinationAirport'])if(d[key]){
+   if(!/^[a-z]{3}$/i.test(d[key]))throw Error('机场代码应为三位字母');
+   provenance[key]=d[key].toUpperCase();
+  }
   return {id,from:t.from,to:t.to,number,airline:need(d.airline,'航空公司'),departure:d.departure,arrival:d.arrival,connections:0,price,provenance};
  }
  const name=need(d.name,'酒店全名和分店'),roomType=need(d.roomType,'房型');

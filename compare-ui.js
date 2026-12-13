@@ -157,7 +157,8 @@ function edit(p,i){
  <p id="cmpPasteNotice" role="status"></p></details>`}
  <form id="cmpForm">
  <div class="form two">${flight?
- input('number','航班号',d.number)+input('airline','航空公司',d.airline)+input('departure','起飞时间（当地）',d.departure?.replace(' ','T'),'datetime-local')+input('arrival','抵达时间（当地）',d.arrival?.replace(' ','T'),'datetime-local'):
+ input('number','航班号',d.number)+input('airline','航空公司',d.airline)+
+ '<label>起飞机场代码（可选）<input name="originAirport" placeholder="如 PEK" maxlength="3" pattern="[a-zA-Z]{3}"></label><label>到达机场代码（可选）<input name="destinationAirport" placeholder="如 NRT" maxlength="3" pattern="[a-zA-Z]{3}"></label>'+input('departure','起飞时间（当地）',d.departure?.replace(' ','T'),'datetime-local')+input('arrival','抵达时间（当地）',d.arrival?.replace(' ','T'),'datetime-local'):
  input('name','酒店全名（含分店）',d.name)+input('roomType','完整房型',d.roomType)}
  <label>含税总价 / 人民币<input name="price" type="number" required min="0.01" step="0.01" placeholder="核对后填入，不填起价"></label>
  ${input('terms',flight?'舱位、行李及退改条件':'早餐及取消条件')}</div>

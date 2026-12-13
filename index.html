@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
-<link rel="stylesheet" href="leaflet.css?v=paper1213"><link rel="stylesheet" href="maplibre-gl.css?v=paper1213">
-<link rel="stylesheet" href="style.css?v=region1213">
+<link rel="stylesheet" href="leaflet.css?v=mob1213"><link rel="stylesheet" href="maplibre-gl.css?v=mob1213">
+<link rel="stylesheet" href="style.css?v=mob1213">
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -110,9 +110,12 @@
               <label>最晚几点到达酒店<input id="arrive" type="number" min="1" max="24" value="22"></label>
               <label>每晚至少休息 (小时)<input id="rest" type="number" min="0" max="24" value="8"></label>
               <label>中转<select id="connections"><option value="0">只坐直飞</option><option value="1">最多一次</option><option value="2">最多两次</option></select></label>
-              <label>去机场单程 (小时)<input id="ground" type="number" min="0" value="1" step="0.5"></label>
+              <label>接驳备用时长 (小时)<input id="ground" type="number" min="0" value="1" step="0.5"></label>
               <label>起飞前提前到 (小时)<input id="buffer" type="number" min="0" value="2" step="0.5"></label>
             </div>
+            <label>机场接驳<select id="airportMode"><option value="auto">自动 · 按机场与住宿位置</option><option value="fixed">只用备用时长</option></select></label>
+            <label>出发地附近坐标（可选，纬度,经度）<input id="homePoint" placeholder="例如 39.9042,116.4074" autocomplete="off"></label>
+            <p class="tip">自动接驳默认用 OSRM 驾车。选择公交后，日本用铁路网估时，柏林和瑞士查班次，其余地区接驳仍用驾车。会向相应服务发送路线坐标，建议填附近公共地点。缺少机场、位置或路线时用备用时长。手填及离线模式只用备用时长。请另留出入境和行李时间，地面票价未单独计入。</p>
             <p class="tip">出门与到达时间均按所在城市的当地时间。境外航段可跨日，请按抵达当地的日期填写入住日，回程需在假期结束前到家。</p>
           </div>
           <div class="group">
@@ -167,12 +170,12 @@
         <p class="tip">选点后自动查询开放时间。按周或季节变化的景点先显示到达日时段，生成后显示实际游览日时段。待核实的地点仅按行程空档暂排，可取消自动查询后手填。节假日及临时调整以景区公告为准。每天最多排 5 处。</p>
         <p class="tip">选景点后自动匹配酒店位置。在线生成时若缺少坐标，会查询携程酒店编号或向地图服务发送城市和酒店名称。</p></details>
         <label>市内通勤<select id="routingMode">
-          <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 高德</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
+          <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 自动查询</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
         </select></label>
         <div id="transitSettings" hidden>
           <div class="two"><label>参考出发时刻<input type="time" id="busClock" value="09:00"></label>
           <label>换乘偏好<select id="busStrategy"><option value="0">综合推荐</option><option value="7">地铁优先</option><option value="2">少换乘</option><option value="3">少步行</option><option value="8">时间短</option></select></label></div>
-          <p class="tip">按各站原定到达日和参考时刻查询双向路线，各天沿用。大致需要 景点数 ×（景点数 − 1 + 2 × 酒店数）次路线请求。每批最多 100 条，消耗个人配额。</p>
+          <p class="tip">市内班次按各站原定到达日和参考时刻查询，各天沿用。日本铁路不按时刻表计算。大致需要 景点数 ×（景点数 − 1 + 2 × 酒店数）次路线请求。高德每批最多 100 条，消耗个人配额。柏林及瑞士合计最多 48 条。</p>
         </div>
         <details id="manualBox" hidden><summary>填写每段公交时间</summary>
           <p class="tip">先点生成行程，系统会按当前酒店和景点列出双向路段。根据地图填写含步行、换乘和候车的总分钟，再点生成。</p>
@@ -227,7 +230,7 @@
         <header class="step-head"><svg class="ico"><use href="#ico-route"/></svg><h2 id="step3Title">生成方案</h2></header>
         <details id="geoEditor" hidden>
           <summary>核对或补充酒店位置</summary>
-          <p class="tip">选景点后，生成时优先使用携程酒店坐标。缺少位置时，在线模式会向地图服务查询城市和酒店名。无法唯一匹配时，请修改关键词搜索或填写 WGS84 经纬度。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
+          <p class="tip">选择景点或自动计算机场接驳时，优先使用携程酒店坐标。缺少位置时，在线模式会向地图服务查询城市和酒店名。无法唯一匹配时，请修改关键词搜索或填写 WGS84 经纬度。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
           <div id="geoRows"></div>
         </details>
         <div class="run-row">
@@ -308,8 +311,8 @@
     <a href="extension-privacy.html">隐私与数据</a>
   </footer>
 </main>
-<script src="international.js?v=paper1213"></script><script src="engine.js?v=paper1213"></script><script src="daily-aco.js?v=paper1213"></script><script src="moea.js?v=paper1213"></script><script src="query-plan.js?v=paper1213"></script><script src="region-spellings.js?v=region1213"></script><script src="regions.js?v=region1213"></script><script src="intercity-example.js?v=paper1213"></script><script src="app.js?v=region1213"></script><script src="domestic.js?v=paper1213"></script><script src="transit.js?v=paper1213"></script><script src="routes.js?v=paper1213"></script><script src="hours.js?v=paper1213"></script><script src="map-base.js?v=paper1213"></script><script src="pick-map.js?v=paper1213"></script><script src="picker.js?v=paper1213"></script><script src="preferences.js?v=paper1213"></script><script src="quote-entry.js?v=paper1213"></script><script src="quote-ingest.js?v=paper1213"></script><script src="extension-compat.js?v=paper1213"></script><script src="extension-client.js?v=paper1213"></script><script src="vision-schema.js?v=paper1213"></script><script src="screenshot-estimates.js?v=paper1213"></script><script src="screenshot-inbox.js?v=paper1213"></script><script src="ui.js?v=paper1213"></script>
-<script src="partner-links.js?v=paper1213"></script><script src="flyai.js?v=paper1213"></script><script src="qunar.js?v=paper1213"></script><script src="compare.js?v=paper1213"></script><script src="quote-paste.js?v=paper1213"></script><script src="compare-ui.js?v=paper1213"></script>
-<script src="journal.js?v=paper1213"></script>
+<script src="international.js?v=mob1213"></script><script src="engine.js?v=mob1213"></script><script src="daily-aco.js?v=mob1213"></script><script src="moea.js?v=mob1213"></script><script src="query-plan.js?v=mob1213"></script><script src="region-spellings.js?v=mob1213"></script><script src="regions.js?v=mob1213"></script><script src="intercity-example.js?v=mob1213"></script><script src="app.js?v=mob1213"></script><script src="domestic.js?v=mob1213"></script><script src="transit.js?v=mob1213"></script><script src="routes.js?v=mob1213"></script><script src="airport-data.js?v=mob1213"></script><script src="airports.js?v=mob1213"></script><script src="rail-data.js?v=mob1213"></script><script src="rail-network.js?v=mob1213"></script><script src="mobility.js?v=mob1213"></script><script src="hours.js?v=mob1213"></script><script src="map-base.js?v=mob1213"></script><script src="pick-map.js?v=mob1213"></script><script src="picker.js?v=mob1213"></script><script src="preferences.js?v=mob1213"></script><script src="quote-entry.js?v=mob1213"></script><script src="quote-ingest.js?v=mob1213"></script><script src="extension-compat.js?v=mob1213"></script><script src="extension-client.js?v=mob1213"></script><script src="vision-schema.js?v=mob1213"></script><script src="screenshot-estimates.js?v=mob1213"></script><script src="screenshot-inbox.js?v=mob1213"></script><script src="ui.js?v=mob1213"></script>
+<script src="partner-links.js?v=mob1213"></script><script src="flyai.js?v=mob1213"></script><script src="qunar.js?v=mob1213"></script><script src="compare.js?v=mob1213"></script><script src="quote-paste.js?v=mob1213"></script><script src="compare-ui.js?v=mob1213"></script>
+<script src="journal.js?v=mob1213"></script>
 </body>
 </html>

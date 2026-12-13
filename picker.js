@@ -73,8 +73,8 @@ const Picker=(()=>{
   const engine=$('mapEngine'),routing=$('routingMode');
   engine.querySelector('[value=amap]').disabled=!!area;
   if(area&&engine.value==='amap')engine.value='auto';
-  routing.querySelector('[value=transit]').disabled=international;
-  if(international&&routing.value==='transit')routing.value='car';
+  routing.querySelector('[value=transit]').disabled=false;
+  $('busStrategy').parentElement.hidden=international;
   const spots=area?TripRoutes.landmarks(name):TravelMOEA.PLACES[name]?.spots||[];
   const sameCity=city&&snapshot.cities.some(c=>c.id===city.id&&cityName(c.name)===name);
   const own=(sameCity&&Array.isArray(snapshot.attractions)?snapshot.attractions:[]).filter(p=>p?.city===city.id&&TripRoutes.valid(p)&&(!area||TravelWorld.within(area,p))).map(p=>[p.name,p.lat,p.lon]);
@@ -99,11 +99,12 @@ const Picker=(()=>{
   $('serviceHint').textContent=Domestic.enabled()?'已填 Key · 优先高德':$('mapService').value==='open'?'已选开放地图':'未填 Key · 开放地图';
   $('transitSettings').hidden=mode!=='transit';$('manualBox').hidden=mode!=='manual';
   $('routePrivacy').textContent=mode==='offline'?'生成时不查地图。离线直线估算不含绕行。':
+   mode==='transit'&&international?'日本按铁路站点和线路估算，非实时班次。柏林与瑞士向 BVG 或 transport.opendata.ch 发送坐标和当地参考时刻。其他境外城市请手填。':
    mode==='transit'?'查询会将城市、地点坐标、参考日期和时刻发送到高德。结果为参考路线，并非实时班次。':
    mode==='manual'?'手填模式不请求公交接口。勾选自动查开放时间的地点仍可能联网。':
    !international&&Domestic.enabled()?'优先向高德查询酒店与景点间的双向路线，每批最多 100 条。超限或失败时整批改用 OSRM，结果会标明来源。':
    '生成时将所选景点和候选酒店坐标发送至 OSRM。各段按分钟向上取整，不含实时路况、停车或入口接驳。';
-  if(international)$('routePrivacy').textContent+=' 境外地点使用开放地图，时间按各站当地时间显示。地铁、公交可手填各段用时。';
+  if(international)$('routePrivacy').textContent+=' 境外地点使用开放地图，时间按各站当地时间显示。';
   const chosen=list.filter(r=>r.dataset.id===active);
   PickMap.update({city,cityKey:name,points:chosen.map(pointOf),
    demo,base:demo?bases.get(name):null,
@@ -241,7 +242,7 @@ const Picker=(()=>{
  $('placeQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('searchPlace').click()}};
  $('placeQuery').oninput=()=>{explore($('placeQuery').value.trim());searchId++;PickMap.results([]);$('placeHits').replaceChildren()};
  $('routingMode').onchange=()=>{
-  if($('routingMode').value==='transit'&&!Domestic.key())$('domesticSettings').open=true;
+  if($('routingMode').value==='transit'&&!TravelWorld.international(stations)&&!Domestic.key())$('domesticSettings').open=true;
   for(const row of rows())if(!row.hidden)VisitHours.update(row);
   changed();
  };
@@ -258,22 +259,30 @@ const Picker=(()=>{
  }
  $('amapKey').onchange=reloadMap;
  $('mapService').onchange=()=>{updateService();reloadMap()};
+ for(const id of ['airportMode','homePoint'])$(id).oninput=()=>invalidate();
  window.addEventListener('travel-config-change',sync);
  sync();
  return {configure,applyBases,hotelSearch,showDates,async prepare(s,c,progress){
   const mode=$('routingMode').value,controller=new AbortController();
   const cancel=$('stopTransit');
   if(mode==='transit'&&c.visits.length){
-   if(TravelWorld.international(stations))throw Error('境外目的地请手填公交时间，或选择步行、驾车。');
-   if(!$('amapKey').value.trim())throw Error('请在第 2 步填写高德 Web 服务 Key，或选择公交手填模式。');
+   if(c.visits.some(p=>!TravelWorld.city(p.city))&&!$('amapKey').value.trim())throw Error('请在第 2 步填写高德 Web 服务 Key，或选择公交手填模式。');
    if(!$('busClock').value)throw Error('请设置参考出发时刻。');
   }
   try{
-   if(mode==='transit'||Domestic.enabled()&&['car','walk'].includes(mode)){cancel.hidden=false;cancel.disabled=false;cancel.onclick=()=>controller.abort()}
+   const automatic=$('airportMode').value==='auto'&&!['offline','manual'].includes(mode)&&s.mode!=='demo';
+   let home;
+   if(automatic&&$('homePoint').value.trim()){
+    const xy=$('homePoint').value.trim().split(/[,，]/);
+    home={lat:Number(xy[0]),lon:Number(xy[1])};
+    if(xy.length!==2||xy.some(x=>!x.trim())||!TripRoutes.valid(home))throw Error('请按纬度,经度填写出发地坐标。');
+   }
+   if(automatic||mode==='transit'||Domestic.enabled()&&['car','walk'].includes(mode)){cancel.hidden=false;cancel.disabled=false;cancel.onclick=()=>controller.abort()}
    c.routing=await TripRoutes.prepare(s,c,mode,progress,{key:Domestic.key(),preferAmap:!TravelWorld.international(stations)&&Domestic.enabled(),clock:$('busClock').value,strategy:$('busStrategy').value,signal:controller.signal});
+   if(automatic)c.airportTransfers=await TravelMobility.transfers(s,c,mode,progress,{home,signal:controller.signal});
   }catch(e){throw Error(controller.signal.aborted?'已取消路线查询。':e.message)}
   finally{cancel.hidden=true;cancel.onclick=null}
   const scheduled=new Set(c.visits.map(p=>p.cityId));
   await VisitHours.load(c.visits,mode==='offline',progress,rows().filter(row=>!row.hidden&&scheduled.has(row.dataset.id)));
- },reset(){bases.clear();Transit.clear();$('manualEdges').replaceChildren();$('visitRows').replaceChildren();$('routingMode').value='car';sync()}};
+ },reset(){$('homePoint').value='';bases.clear();Transit.clear();$('manualEdges').replaceChildren();$('visitRows').replaceChildren();$('routingMode').value='car';sync()}};
 })();

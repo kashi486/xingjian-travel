@@ -88,7 +88,7 @@ function showChoices(r,labels,selectedIndex){
  if(!r.config.visits.length&&!pending)notes.push('未选景点，通勤和净游玩待核实。仅比较 9 至 20 时的可用时段。');
  else if(r.config.visits.length){
   if(route.fallback)notes.push(route.fallback);
-  notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.mode==='transit'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source!=='offline'?(route.source==='AMap'?'高德 · ':'OSRM · ')+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
+  notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.source==='regional'?'公交按各站参考时刻或日本铁路网估算，各天沿用。请复核首末班及营业时间。':route.mode==='transit'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source!=='offline'?(route.source==='AMap'?'高德 · ':'OSRM · ')+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
   const distances=Object.values(route.tables).flatMap(t=>t.snap);
   if(distances.length)notes.push('候选地点至路网最远约 '+Math.max(...distances)+' 米，接驳未计入。');
   const unsure=r.config.visits.filter(p=>p.autoHours&&!p.hours.rules);
@@ -174,9 +174,16 @@ window.addEventListener('travel-config-change',()=>listLocations(snapshot));
 // Use only the current batch's hotel identity. Never infer a real hotel from
 // the city centre, a sight, a different branch, or the price of the room.
 async function resolveHotelLocations(s,c,progress){
- if(s.mode!=='imported'||!c.visits.length)return s;
+ if(s.mode!=='imported')return s;
+ const auto=$('airportMode').value==='auto'&&!['manual','offline'].includes($('routingMode').value);
  const cities=new Set(c.visits.map(p=>p.cityId));
- const records=[...s.hotels,...(s.hotelStays||[])].filter(h=>cities.has(h.city));
+ const targets=new Set(cities);
+ if(auto)for(const f of s.flights)for(const side of ['from','to']){
+  const city=c.cities[f[side]];
+  if(city&&TravelAirports.resolve(f,side,city.name))targets.add(f[side]);
+ }
+ if(!targets.size)return s;
+ const records=[...s.hotels,...(s.hotelStays||[])].filter(h=>targets.has(h.city));
  const known=new Map(),missing=new Map();
  for(const h of records){
   const id=locationKey(h,s);
