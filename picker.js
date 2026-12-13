@@ -129,9 +129,15 @@ const Picker=(()=>{
    $('placeHits').textContent=point.name+' 与已选的「'+pointOf(existing).name+'」是同一地点，已保留原来的停留时间。';
    return;
   }
-  const row=document.createElement('div');row.className='visit-input';row.dataset.id=active;row.dataset.city=cityName(city.name);
+  const row=makeRow(city,point);
+  $('visitRows').append(row);changed();
+  VisitHours.update(row);
+  if(!point)val(row,'name').focus();
+ }
+ function makeRow(city,point,custom=!point){
+  const row=document.createElement('div');row.className='visit-input';row.dataset.id=city.id;row.dataset.city=cityName(city.name);
   row.innerHTML='<div class="stop-head"><b></b><label><input type="checkbox" checked data-visit="required">必去</label><button type="button">移除</button></div>'+
-   '<div class="two" '+(point?'hidden':'')+'><label style="grid-column:1/-1">地点名称<input data-visit="name" maxlength="80"></label>'+
+   '<div class="two" '+(custom?'':'hidden')+'><label style="grid-column:1/-1">地点名称<input data-visit="name" maxlength="80"></label>'+
    '<label>纬度<input type="number" step="any" data-visit="lat"></label><label>经度<input type="number" step="any" data-visit="lon"></label></div>'+
    '<div class="stop-fields"><div class="hours-readout"><span>开放时间</span><strong class="hours-value" role="status"></strong></div>'+
    '<label hidden>开门<input type="time" data-visit="open"></label><label hidden>关门<input type="time" data-visit="close"></label><label>停留（分钟）<input type="number" min="1" value="90" data-visit="minutes"></label></div>'+
@@ -150,9 +156,55 @@ const Picker=(()=>{
     $('placeHits').textContent=prior?'与「'+pointOf(prior).name+'」重复，请移除其中一项或修改地点。':'';
    }
   });
-  $('visitRows').append(row);changed();
-  VisitHours.update(row);
-  if(!point)val(row,'name').focus();
+  return row;
+ }
+ // Store user choices only. Automatic opening hours depend on the new travel dates.
+ function historyVisits(){
+  const visits=rows().filter(row=>!row.hidden).map(row=>{
+   const stationIndex=stations.findIndex(t=>t.id===row.dataset.id&&cityName(t.name)===row.dataset.city);
+   const {name,lat,lon}=pointOf(row);
+   return {stationIndex,name,lat,lon,custom:!val(row,'name').closest('.two').hidden,
+    minutes:val(row,'minutes').valueAsNumber,required:val(row,'required').checked,
+    autoHours:row.querySelector('.auto-hours').checked,open:val(row,'open').value,close:val(row,'close').value};
+  });
+  return checkHistoryVisits(visits,stations);
+ }
+ function checkHistoryVisits(visits,cities=stations){
+  if(!Array.isArray(visits)||visits.length>500)throw Error('景点列表无效或过长。');
+  const clock=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+  const checked=[];
+  for(const p of visits){
+   const {stationIndex,name,lat,lon,minutes,required,autoHours,custom=false,open,close}=p||{};
+   const stop=Number.isInteger(stationIndex)&&cities[stationIndex];
+   const city=typeof stop==='string'?stop:stop?.name;
+   if(!city||typeof name!=='string'||!name.trim()||name.length>240||!TripRoutes.valid({lat,lon})||
+      !Number.isSafeInteger(minutes)||minutes<1||[required,autoHours,custom].some(x=>typeof x!=='boolean'))
+    throw Error('请检查景点名称、坐标、所属城市和停留时间。');
+   const area=TravelWorld.city(city);
+   if(area&&!TravelWorld.within(area,p))throw Error(name+' 的位置超出 '+city+' 的选点范围。');
+   if(!autoHours&&(!clock(open)||!clock(close)||open>=close))throw Error(name+' 的手填开放时间无效。');
+   const item={stationIndex,name:name.trim(),lat,lon,minutes,required,autoHours,custom};
+   if(checked.some(q=>q.stationIndex===stationIndex&&VisitHours.same(city,item,q)))throw Error(city+' 有重复景点，请检查。');
+   if(!autoHours)Object.assign(item,{open,close});
+   checked.push(item);
+  }
+  return checked;
+ }
+ function restoreVisits(visits){
+  const checked=checkHistoryVisits(visits);
+  const restored=checked.map(p=>{
+   const row=makeRow(stations[p.stationIndex],p,p.custom);
+   val(row,'minutes').value=p.minutes;
+   val(row,'required').checked=p.required;
+   row.querySelector('.auto-hours').checked=p.autoHours;
+   if(!p.autoHours){val(row,'open').value=p.open;val(row,'close').value=p.close}
+   return row;
+  });
+  for(const row of rows())VisitHours.clear(row);
+  $('visitRows').replaceChildren(...restored);
+  active=stations[0]?.id;
+  invalidate();sync();
+  return checked;
  }
  function configure(c){
   c.planVisits=true;
@@ -262,7 +314,7 @@ const Picker=(()=>{
  for(const id of ['airportMode','homePoint'])$(id).oninput=()=>invalidate();
  window.addEventListener('travel-config-change',sync);
  sync();
- return {configure,applyBases,hotelSearch,showDates,async prepare(s,c,progress){
+ return {configure,applyBases,hotelSearch,showDates,historyVisits,checkHistoryVisits,restoreVisits,async prepare(s,c,progress){
   const mode=$('routingMode').value,controller=new AbortController();
   const cancel=$('stopTransit');
   if(mode==='transit'&&c.visits.length){

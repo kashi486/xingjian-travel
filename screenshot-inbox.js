@@ -11,7 +11,14 @@
     try { reportPrices(inspectPricing(),'pending'); }
     catch (err) { reportPrices(null,'blocked','',null,err.message); }
   }
-  window.addEventListener('travel-config-change',refreshInputs);
+  let since;
+  window.addEventListener('travel-config-change',()=>{
+    if(since!==snapshot.freshSearchSince){
+      since=snapshot.freshSearchSince;
+      try{draw()}catch{list.replaceChildren()}
+    }
+    refreshInputs();
+  });
   document.querySelector('aside').addEventListener('change',refreshInputs);
   $('qList').addEventListener('click',refreshInputs);
   window.addEventListener('storage',e=>{if(e.key===key||e.key===null){draw();invalidate();refreshInputs();}});
@@ -35,7 +42,7 @@
   }
   function draw(){
     list.replaceChildren();
-    for(const b of batches()){
+    for(const b of currentScreenshotBatches()){
       if(!b?.task||!Array.isArray(b.rows))continue;
       const group=document.createElement('details'),title=document.createElement('summary'),t=b.task;
       title.textContent=(t.type==='flight'?t.fromName+' → '+t.toName+' '+t.date:t.cityName+' '+t.checkIn+' 至 '+t.checkOut)+' · '+b.rows.length+' 条 · '+b.frames+(b.captureMode==='hotel-rank'?' 张 · ':' 屏 · ')+b.coverage;

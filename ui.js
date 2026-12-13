@@ -113,6 +113,20 @@
   let pendingCheckout = null;
   const confirmation = byId('qConfirmed').closest('label').lastChild;
   const genericConfirmation = confirmation.textContent;
+  window.addEventListener('travel-route-restored',()=>{
+    pendingCheckout=null;confirmation.textContent=genericConfirmation;
+    if(byId('fillGuide'))byId('fillGuide').hidden=true;
+    for(const el of quotePanel.querySelectorAll('input,textarea')){
+      if(el.type==='checkbox')el.checked=false;
+      else el.value=el.defaultValue;
+    }
+    byId('qTime').value=qNow();
+    byId('qType').value='flight';byId('qType').onchange();
+    byId('qFrom').selectedIndex=0;byId('qTo').selectedIndex=1;
+    byId('qCity').selectedIndex=byId('qProvider').selectedIndex=0;
+    byId('qMessage').textContent='请按新行程录入机票和住宿报价。';
+    resume.hidden=true;renderMissing();
+  });
   function fillMissing(t, checkout = null) {
     if (!missingTasks().some(task => task.url === t.url)) return;
     pendingCheckout = checkout ? { gate:autoQuoteGate, task:t, checkout } : null;

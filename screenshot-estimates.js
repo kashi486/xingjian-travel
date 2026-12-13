@@ -159,9 +159,13 @@ function storedScreenshotBatches() {
   if (!Array.isArray(records)) throw Error('截图候选存储格式无效，请重新导入。');
   return records;
 }
+function currentScreenshotBatches() {
+  // Keep older batches in storage, but do not show or apply them during a replay.
+  return storedScreenshotBatches().filter(b=>!snapshot.freshSearchSince||Date.parse(b?.capturedAt)>=snapshot.freshSearchSince);
+}
 function inspectPricing() {
   // Foreign currency and tax labels on screenshots are not unambiguous.
-  const batches=isInternational()?[]:storedScreenshotBatches();
+  const batches=isInternational()?[]:currentScreenshotBatches();
   let tasks=[],planError='';
   if (batches.length) {
     try { tasks=extPlan().tasks; } catch (e) { planError=e.message; }

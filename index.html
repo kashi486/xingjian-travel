@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css?v=mob1213"><link rel="stylesheet" href="maplibre-gl.css?v=mob1213">
-<link rel="stylesheet" href="style.css?v=mob1213">
+<link rel="stylesheet" href="style.css?v=hist1213">
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="ico-plane" viewBox="0 0 32 32"><path d="M2.4 12.3 29.5 3 20 30l-5.8-10.9L2.4 12.3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m14 19 12-12" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <symbol id="ico-history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1.3 7M12 7v5l3 2"/></symbol>
   <symbol id="ico-puzzle" viewBox="0 0 24 24"><path d="M3 10V6a1 1 0 0 1 1-1h5a3 3 0 1 1 6 0h4a1 1 0 0 1 1 1v4a3 3 0 1 1 0 6v4a1 1 0 0 1-1 1h-5a3 3 0 1 0-6 0H4a1 1 0 0 1-1-1v-4a3 3 0 1 0 0-6Z"/></symbol>
   <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
   <symbol id="ico-book" viewBox="0 0 24 24"><path d="M4 18.5V6a3 3 0 0 1 3-3h13v18H6.5a2.5 2.5 0 0 1 0-5H20M8 3v13m4-8h4"/></symbol>
@@ -29,8 +30,43 @@
     <a href="#step2" data-nav="step2"><b>3</b>机酒报价</a>
     <a href="#step3" data-nav="step3"><b>4</b>生成方案</a>
   </nav>
-  <button type="button" id="openTools" aria-haspopup="dialog"><svg class="ico"><use href="#ico-puzzle"/></svg>报价扩展<span id="toolLight"></span></button>
+  <div class="header-tools">
+    <button type="button" id="openHistory" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#ico-history"/></svg>路线历史</button>
+    <button type="button" id="openTools" aria-haspopup="dialog"><svg class="ico"><use href="#ico-puzzle"/></svg>报价扩展<span id="toolLight"></span></button>
+  </div>
 </header>
+<dialog id="routeHistory" aria-labelledby="historyTitle">
+  <div class="title">
+    <h2 id="historyTitle">路线历史</h2>
+    <form method="dialog"><button aria-label="关闭路线历史"><svg class="ico"><use href="#ico-x"/></svg></button></form>
+  </div>
+  <p id="historyMessage" role="status"></p>
+  <div id="historyBrowse">
+    <div class="history-actions">
+      <label><input type="checkbox" id="historyAuto" checked>自动记录</label>
+      <button type="button" id="historySave">保存当前路线</button>
+    </div>
+    <div id="historyList"></div>
+    <div class="history-actions">
+      <button id="historyImport" type="button" hidden>从旧报价补入路线</button>
+      <button id="historyClear" type="button" hidden>清空历史</button>
+    </div>
+    <p class="tip">在此浏览器保留最近 20 条路线和偏好，含景点位置。路线历史不保存出发地坐标、密钥或报价。</p>
+  </div>
+  <div id="historyPreview" hidden>
+    <button id="historyBack" type="button">← 返回列表</button>
+    <h3 id="historyRoute"></h3>
+    <p id="historySummary"></p>
+    <details id="historyPrefs" class="help"><summary>查看预算、作息与交通偏好</summary><div></div></details>
+    <label>出发日期<input type="date" id="historyStart" required></label>
+    <ol id="historyDates"></ol>
+    <p class="tip" id="historyHint"></p>
+    <div class="history-actions">
+      <button id="historyApply" type="button">仅填入行程</button>
+      <button id="historySearch" class="primary" type="button">重新查携程</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="tools" aria-labelledby="toolTitle">
   <div class="title"><h2 id="toolTitle">报价扩展</h2><form method="dialog"><button aria-label="关闭"><svg class="ico"><use href="#ico-x"/></svg></button></form></div>
   <div id="toolInfo"></div>
@@ -311,8 +347,9 @@
     <a href="extension-privacy.html">隐私与数据</a>
   </footer>
 </main>
-<script src="international.js?v=mob1213"></script><script src="engine.js?v=mob1213"></script><script src="daily-aco.js?v=mob1213"></script><script src="moea.js?v=mob1213"></script><script src="query-plan.js?v=mob1213"></script><script src="region-spellings.js?v=mob1213"></script><script src="regions.js?v=mob1213"></script><script src="intercity-example.js?v=mob1213"></script><script src="app.js?v=mob1213"></script><script src="domestic.js?v=mob1213"></script><script src="transit.js?v=mob1213"></script><script src="routes.js?v=mob1213"></script><script src="airport-data.js?v=mob1213"></script><script src="airports.js?v=mob1213"></script><script src="rail-data.js?v=mob1213"></script><script src="rail-network.js?v=mob1213"></script><script src="mobility.js?v=mob1213"></script><script src="hours.js?v=mob1213"></script><script src="map-base.js?v=mob1213"></script><script src="pick-map.js?v=mob1213"></script><script src="picker.js?v=mob1213"></script><script src="preferences.js?v=mob1213"></script><script src="quote-entry.js?v=mob1213"></script><script src="quote-ingest.js?v=mob1213"></script><script src="extension-compat.js?v=mob1213"></script><script src="extension-client.js?v=mob1213"></script><script src="vision-schema.js?v=mob1213"></script><script src="screenshot-estimates.js?v=mob1213"></script><script src="screenshot-inbox.js?v=mob1213"></script><script src="ui.js?v=mob1213"></script>
-<script src="partner-links.js?v=mob1213"></script><script src="flyai.js?v=mob1213"></script><script src="qunar.js?v=mob1213"></script><script src="compare.js?v=mob1213"></script><script src="quote-paste.js?v=mob1213"></script><script src="compare-ui.js?v=mob1213"></script>
+<script src="international.js?v=mob1213"></script><script src="engine.js?v=mob1213"></script><script src="daily-aco.js?v=mob1213"></script><script src="moea.js?v=mob1213"></script><script src="query-plan.js?v=mob1213"></script><script src="region-spellings.js?v=mob1213"></script><script src="regions.js?v=mob1213"></script><script src="intercity-example.js?v=mob1213"></script><script src="app.js?v=hist1213"></script><script src="domestic.js?v=mob1213"></script><script src="transit.js?v=mob1213"></script><script src="routes.js?v=mob1213"></script><script src="airport-data.js?v=mob1213"></script><script src="airports.js?v=mob1213"></script><script src="rail-data.js?v=mob1213"></script><script src="rail-network.js?v=mob1213"></script><script src="mobility.js?v=mob1213"></script><script src="hours.js?v=mob1213"></script><script src="map-base.js?v=mob1213"></script><script src="pick-map.js?v=mob1213"></script><script src="picker.js?v=hist1213"></script><script src="preferences.js?v=mob1213"></script><script src="quote-entry.js?v=mob1213"></script><script src="quote-ingest.js?v=mob1213"></script><script src="extension-compat.js?v=mob1213"></script><script src="extension-client.js?v=hist1213"></script><script src="vision-schema.js?v=mob1213"></script><script src="screenshot-estimates.js?v=hist1213"></script><script src="screenshot-inbox.js?v=hist1213"></script><script src="ui.js?v=hist1213"></script>
+<script src="partner-links.js?v=mob1213"></script><script src="flyai.js?v=mob1213"></script><script src="qunar.js?v=mob1213"></script><script src="compare.js?v=mob1213"></script><script src="quote-paste.js?v=mob1213"></script><script src="compare-ui.js?v=hist1213"></script>
 <script src="journal.js?v=mob1213"></script>
+<script src="route-history.js?v=hist1213"></script>
 </body>
 </html>

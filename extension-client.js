@@ -51,7 +51,7 @@ async function extResult(r,context=autoQuoteGate){
  const report=TravelQuoteIngest.ingest(context,r.results,snapshot);TravelGA.validate(report.snapshot);
  context.state=report.ready?'ready':'incomplete';context.missing=report.missing;
  if(typeof rememberPricing==='function')rememberPricing(snapshot);
- snapshot={...report.snapshot,automaticReady:report.ready,automaticSignature:context.signature,automaticTasks:context.tasks,automaticMissing:report.missing};
+ snapshot={...report.snapshot,...(snapshot.freshSearchSince?{freshSearchSince:snapshot.freshSearchSince}:{}),automaticReady:report.ready,automaticSignature:context.signature,automaticTasks:context.tasks,automaticMissing:report.missing};
  if(typeof rememberPricing==='function')rememberPricing(snapshot);
  homeRegion();rules();invalidate();quoteOptions();manualBadge();$('run').disabled=false;
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
@@ -93,6 +93,7 @@ $('extQuery').onclick=async()=>{
   // Once a whole reference batch is usable, an explicit query should refresh it.
   if(missing.length)context.retryTasks=missing;
   else{extObservations=[];showReadback([]);$('extExport').disabled=true;}
+  window.dispatchEvent(new Event('travel-route-used'));
   autoQuoteGate=context;
   invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在采集 · 暂停演示计算';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
   const ping=await extCall('PING');if(ping.status!=='connected'||!['compatible','newer','updateAvailable'].includes(ExtensionCompatibility.state(ping.version,{minimum:'0.4.0',latest:'0.4.0'})))throw Error('请先安装 v0.4 或更新版本、重新加载扩展并刷新网页。');

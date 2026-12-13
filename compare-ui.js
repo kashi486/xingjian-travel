@@ -34,7 +34,8 @@ function save(){
  catch{notice('本机存储失败，请保留当前页面。',true);}
 }
 function input(){
- return {tasks,cities:currentCities(),snapshot,signature,entries,enabled:[...enabled],references:$('cmpRefs').checked};
+ const offers=snapshot.freshSearchSince?entries.filter(d=>Date.parse(d.capturedAt)>=snapshot.freshSearchSince):entries;
+ return {tasks,cities:currentCities(),snapshot,signature,entries:offers,enabled:[...enabled],references:$('cmpRefs').checked};
 }
 function selectMode(){
  if($('priceSource').value!=='compare')$('priceSource').value='compare';
@@ -213,6 +214,7 @@ async function search(provider,all=false){
   const ping=await extCall('PING');
   if(!ping.comparison)throw Error('请安装并重新加载新版个人版扩展。');
   if(sig!==extSignature())throw Error('查询条件已变动。');
+  window.dispatchEvent(new Event('travel-route-used'));
   const result=await extCall('COMPARE',items);
   if(result?.status!=='opened')throw Error(result?.message||'扩展未打开，请刷新后重试。');
   requests.set(result.request,{sig,items,done:new Set()});
@@ -273,6 +275,14 @@ window.comparePricing=()=>{
  if(!tasks.length)throw Error('请检查城市、日期并重新核价。');
  return M.pricing(input());
 };
+window.addEventListener('travel-route-restored',({detail})=>{
+ enabled.clear();
+ for(const el of box.querySelectorAll('input[data-provider]')){
+  el.checked=detail.providers.includes(el.dataset.provider);
+  if(el.checked)enabled.add(el.dataset.provider);
+ }
+ signature='';tasks=[];drafts.clear();requests.clear();closeEditor();notice('');
+});
 const start=window.showSourceTab;
 window.showSourceTab=function(name,...args){
  start(name,...args);
