@@ -7,7 +7,15 @@ const day=v=>{if(typeof v!=='string'||!/^\d{4}-\d\d-\d\d$/.test(v)||!Number.isFi
 const time=v=>{if(typeof v!=='string'||!/^\d{4}-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d$/.test(v))throw Error('航班时间不完整');day(v.slice(0,10));return v;};
 const money=v=>{if(typeof v!=='number'||!Number.isFinite(v)||v<0||Math.abs(v*100-Math.round(v*100))>1e-6)throw Error('缺少有效的含税总价');return v;};
 const key=t=>t.type==='flight'?JSON.stringify(['flight',t.from,t.to,t.date]):JSON.stringify(['hotel',t.city,t.checkIn,t.checkOut]);
-const label=t=>t.type==='flight'?`${t.fromName}→${t.toName} ${t.date}`:`${t.cityName}酒店 ${t.checkIn}至${t.checkOut}`;
+const label=t=>t.type==='flight'?`${t.fromName}→${t.toName} ${t.date}${t.arrivalDate&&t.arrivalDate!==t.date?' 至 '+t.arrivalDate:''}`:`${t.cityName}酒店 ${t.checkIn}至${t.checkOut}`;
+function datesMatch(t,q){
+ if(q.departure?.slice(0,10)!==t.date)return false;
+ const arrival=q.arrival?.slice(0,10);
+ if(!t.international)return arrival===t.date;
+ const delta=(Date.parse(arrival)-Date.parse(t.date))/86400000;
+ return Number.isInteger(delta)&&delta>=-1&&delta<=2&&
+   (!t.arrivalDate||arrival===t.arrivalDate)&&(!t.returnBy||arrival<=t.returnBy);
+}
 function validateHotelCheckout(q,t,party,sourceUrl){
   const e=q.evidence;
   if(t.international&&(sourceUrl.searchParams.getAll('curr').length!==1||sourceUrl.searchParams.get('curr')!=='CNY'||q.totalPrice<=0))throw Error('境外酒店须有人民币整段在线支付金额');
@@ -22,7 +30,7 @@ function validateHotelCheckout(q,t,party,sourceUrl){
 }
 function hotelGeo(q,t){
  const area=world?.city(t?.cityName);
- if(area)return q.crs==='WGS84'&&world.within(area,q)?{lat:q.lat,lon:q.lon,locationSource:'携程日本酒店地图（近似位置）'}:{};
+ if(area)return q.crs==='WGS84'&&world.within(area,q)?{lat:q.lat,lon:q.lon,locationSource:'携程境外酒店地图（近似位置）'}:{};
  const maps=typeof module==='object'&&module.exports?require('./domestic.js'):Domestic;
  const point=maps.hotelPoint(q);
  return point&&q.crs==='BD09'?{...point,locationSource:'携程酒店地图（百度坐标转换）'}:point||{};
@@ -36,7 +44,7 @@ function normalize(q,t,party){
  const product=t.type==='hotel'&&sourceUrl.pathname==='/hotels/detail/';
  if(product){
   validateHotelCheckout(q,t,party,sourceUrl);
-  if(t.international)throw Error('日本酒店的住宿税须核对后人工确认');
+  if(t.international)throw Error('境外酒店的当地税费须核对后人工确认');
   if(q.evidence.taxIncluded!==true)throw Error('酒店产品缺少含税总额证据');
  }else{
   if(sourceUrl.pathname!==target.pathname)throw Error('来源链接不匹配');
@@ -47,21 +55,22 @@ function normalize(q,t,party){
  if(q.evidence)provenance.evidence=q.evidence;
  if(t.type==='flight'){
   if(q.from!==t.from||q.to!==t.to)throw Error('航班城市不匹配');
-  const departure=time(q.departure),arrival=time(q.arrival);if(departure.slice(0,10)!==t.date||arrival.slice(0,10)!==t.date||(!t.international&&arrival<=departure))throw Error('航班日期或当天抵达条件不匹配');
+  const departure=time(q.departure),arrival=time(q.arrival);
+  if(!datesMatch(t,q)||(!t.international&&arrival<=departure))throw Error('航班当地日期与出发、入住或返程要求不匹配');
   if(t.international){
    const ms=wall=>Date.parse(wall.replace(' ','T')+'Z');
    const elapsed=world.flightMinutes(t.fromName,t.toName,ms(departure),ms(arrival)),e=q.evidence;
    if(e?.internationalFare!==true||e.priceBasis!=='expanded_tax_included'||e.taxIncluded!==true||
-      elapsed<=0||elapsed!==e.flightMinutes||sourceUrl.href!==target.href||q.connections!==0||q.price<=0||
+      !(elapsed>0)||elapsed!==e.flightMinutes||sourceUrl.href!==target.href||q.connections!==0||q.price<=0||
       !/^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{2,4}$/.test(q.number)||!text(e.originAirport,'起飞机场',80)||!text(e.destinationAirport,'到达机场',80))
-    throw Error('境外航班的当日直飞、当地时刻或含税套餐无法核对');
+    throw Error('境外航班的直飞时长、当地时刻或含税套餐无法核对');
    provenance.estimated=true;provenance.verification='structural_fields_only';
   }
   if(!Number.isInteger(q.connections)||q.connections<0||q.connections>2)throw Error('中转次数不完整');
   return {from:t.from,to:t.to,number:text(q.number,'航班号'),airline:text(q.airline,'航空公司'),departure,arrival,price:money(q.price),connections:q.connections,provenance};
  }
  if(q.city!==t.city||day(q.checkIn)!==t.checkIn||day(q.checkOut)!==t.checkOut)throw Error('酒店城市或入住退房日期不匹配');
- if(t.international)throw Error('日本酒店需要核对整段结算明细和住宿税');
+ if(t.international)throw Error('境外酒店需要核对整段结算明细和当地税费');
  const geo=hotelGeo(q,t);
  return {...geo,city:t.city,hotel:text(q.hotel,'酒店标识'),name:text(q.name,'酒店全名'),roomType:text(q.roomType,'房型'),checkIn:q.checkIn,checkOut:q.checkOut,totalPrice:money(q.totalPrice),provenance};
 }
@@ -96,7 +105,7 @@ function hotelReviewCandidates(item,t,party){
 function sameStay(q,t){return t.type==='hotel'&&q.city===t.city&&q.checkIn===t.checkIn&&q.checkOut===t.checkOut;}
 function matchesTask(q,t){
  if(q.provenance?.userConfirmed!==true && q.provenance?.verification!=='structural_fields_only')return false;
- if(t.type==='flight')return q.from===t.from && q.to===t.to && q.departure?.slice(0,10)===t.date && q.arrival?.slice(0,10)===t.date && q.number && q.airline;
+ if(t.type==='flight')return q.from===t.from && q.to===t.to && datesMatch(t,q) && q.number && q.airline;
  return q.city===t.city && q.checkIn===t.checkIn && q.checkOut===t.checkOut && q.name;
 }
 function missingTasks(tasks,snapshot){

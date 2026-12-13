@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
-<link rel="stylesheet" href="leaflet.css?v=20261213d"><link rel="stylesheet" href="maplibre-gl.css?v=20261213d">
-<link rel="stylesheet" href="style.css?v=20261213d">
+<link rel="stylesheet" href="leaflet.css?v=world0100"><link rel="stylesheet" href="maplibre-gl.css?v=world0100">
+<link rel="stylesheet" href="style.css?v=world0100">
 </head>
 <body>
 <header class="topbar">
@@ -33,7 +33,7 @@
     <ol class="howto" aria-label="四步完成">
       <li><b>1</b><div><strong>填写行程</strong><span>出发城市、目的地、日期和预算</span></div></li>
       <li><b>2</b><div><strong>选择景点</strong><span>按城市选地点，设定游览时长和通勤方式</span></div></li>
-      <li><b>3</b><div><strong>准备报价</strong><span>先用示例价格，或录入真实机酒价格</span></div></li>
+      <li><b>3</b><div><strong>准备报价</strong><span>从携程查询机酒价格，或手动录入</span></div></li>
       <li><b>4</b><div><strong>生成方案</strong><span>查看逐段路线、净游玩和剩余空档</span></div></li>
     </ol>
   </section>
@@ -46,7 +46,14 @@
 
         <div class="group">
           <h3>出发与返回</h3>
-          <div class="jp-start"><button id="japanRoute" type="button">日本双城 · 东京 + 大阪</button><span id="japanHelp">北京往返 · 各住 3 晚 · 仅填写路线，可改日期</span></div>
+          <div class="world-start">
+            <p id="worldCount"></p>
+            <div class="quick-routes"><span>快捷填入</span>
+              <button id="worldRoute" type="button">上海 → 首尔 → 东京</button>
+              <button id="japanRoute" type="button">北京 → 东京 → 大阪</button>
+            </div>
+            <small>往返原出发地，默认各住 3 晚。可自由换城市、跨国加站。</small>
+          </div>
           <p id="worldHint" class="tip" hidden></p>
           <select id="home" hidden aria-hidden="true"></select><input id="homeName" type="hidden" value="上海">
           <div id="homeEditLabel"><span class="field-heading sr-only">出发及返回城市</span><div id="homeRegion" class="two"></div></div>
@@ -59,7 +66,7 @@
         </div>
 
         <div class="group">
-          <h3>要去的城市 <span class="muted">按游玩顺序填写</span></h3>
+          <h3>要去的城市 <span class="muted">可跨国组合，最多 8 站</span></h3>
           <div id="cityRules"></div>
           <button id="addCity" class="add-city" type="button">＋ 再加一个城市</button>
           <details class="help">
@@ -85,7 +92,7 @@
               <label>去机场单程 (小时)<input id="ground" type="number" min="0" value="1" step="0.5"></label>
               <label>起飞前提前到 (小时)<input id="buffer" type="number" min="0" value="2" step="0.5"></label>
             </div>
-            <p class="tip">出门与到达时间均按所在城市的当地时间。当前只安排当天起降的航班。</p>
+            <p class="tip">出门与到达时间均按所在城市的当地时间。境外航段可跨日，请按抵达当地的日期填写入住日，回程需在假期结束前到家。</p>
           </div>
           <div class="group">
             <h3>行程安排</h3>
@@ -162,7 +169,7 @@
           <p class="tip">先点生成行程，系统会按当前酒店和景点列出双向路段。根据地图填写含步行、换乘和候车的总分钟，再点生成。</p>
           <div id="manualEdges"></div></details>
         <p class="tip" id="routePrivacy"></p>
-        <p class="tip">备用底图来自 OpenFreeMap 或 OpenStreetMap。备用地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。备用路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
+        <p class="tip">境外推荐地标位置参考 Wikidata。备用底图来自 OpenFreeMap 或 OpenStreetMap。备用地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。备用路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
       </section>
       <!-- 第 3 步：选择报价来源 -->
       <section class="step card" id="step2" aria-labelledby="step2Title">
@@ -256,6 +263,6 @@
 
   <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
 </main>
-<script src="international.js?v=20261213d"></script><script src="engine.js?v=20261213d"></script><script src="daily-aco.js?v=20261213d"></script><script src="moea.js?v=20261213d"></script><script src="regions.js?v=20261213d"></script><script src="query-plan.js?v=20261213d"></script><script src="intercity-example.js?v=20261213d"></script><script src="app.js?v=20261213d"></script><script src="domestic.js?v=20261213d"></script><script src="transit.js?v=20261213d"></script><script src="routes.js?v=20261213d"></script><script src="hours.js?v=20261213d"></script><script src="map-base.js?v=20261213d"></script><script src="pick-map.js?v=20261213d"></script><script src="picker.js?v=20261213d"></script><script src="preferences.js?v=20261213d"></script><script src="quote-entry.js?v=20261213d"></script><script src="quote-ingest.js?v=20261213d"></script><script src="extension-compat.js?v=20261213d"></script><script src="extension-client.js?v=20261213d"></script><script src="vision-schema.js?v=20261213d"></script><script src="screenshot-estimates.js?v=20261213d"></script><script src="screenshot-inbox.js?v=20261213d"></script><script src="ui.js?v=20261213d"></script>
+<script src="international.js?v=world0100"></script><script src="engine.js?v=world0100"></script><script src="daily-aco.js?v=world0100"></script><script src="moea.js?v=world0100"></script><script src="regions.js?v=world0100"></script><script src="query-plan.js?v=world0100"></script><script src="intercity-example.js?v=world0100"></script><script src="app.js?v=world0100"></script><script src="domestic.js?v=world0100"></script><script src="transit.js?v=world0100"></script><script src="routes.js?v=world0100"></script><script src="hours.js?v=world0100"></script><script src="map-base.js?v=world0100"></script><script src="pick-map.js?v=world0100"></script><script src="picker.js?v=world0100"></script><script src="preferences.js?v=world0100"></script><script src="quote-entry.js?v=world0100"></script><script src="quote-ingest.js?v=world0100"></script><script src="extension-compat.js?v=world0100"></script><script src="extension-client.js?v=world0100"></script><script src="vision-schema.js?v=world0100"></script><script src="screenshot-estimates.js?v=world0100"></script><script src="screenshot-inbox.js?v=world0100"></script><script src="ui.js?v=world0100"></script>
 </body>
 </html>

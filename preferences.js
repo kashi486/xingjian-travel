@@ -117,12 +117,16 @@ const locationInputs=new Map();
 function locationKey(h,s){
  return JSON.stringify([h.city,s.cities.find(t=>t.id===h.city)?.name,h.hotel,h.name]);
 }
+function hotelInCity(h,s){
+ const area=TravelWorld.city(s.cities.find(t=>t.id===h.city)?.name);
+ return TripRoutes.valid(h)&&(!area||TravelWorld.within(area,h));
+}
 function listLocations(s){
  const panel=$('geoEditor'),list=$('geoRows');
  const rows=[...(s.hotels||[]),...(s.hotelStays||[]),...(s.hotelCheckoutCandidates||[])];
  const missing=new Map();
  if(s.mode==='imported')for(const h of rows){
-  if(!TripRoutes.valid(h))missing.set(locationKey(h,s),h);
+  if(!hotelInCity(h,s))missing.set(locationKey(h,s),h);
  }
  const keys=[...missing.keys()];
  if(JSON.stringify(keys)===list.dataset.keys)return;
@@ -142,11 +146,12 @@ function withLocations(s){
  if(s.mode!=='imported'||$('geoEditor').hidden)return s;
  const patch=h=>{
   const row=locationInputs.get(locationKey(h,s));
-  if(TripRoutes.valid(h)||!row||!row.isConnected)return h;
+  if(hotelInCity(h,s)||!row||!row.isConnected)return h;
   const [a,b]=row.querySelectorAll('[data-axis]');
   if(!a.value&&!b.value)return h;
   const lat=a.valueAsNumber,lon=b.valueAsNumber;
   if(!(Math.abs(lat)<=90&&Math.abs(lon)<=180))throw Error(h.name+' 请补齐经纬度或同时留空。');
+  if(!hotelInCity({...h,lat,lon},s))throw Error(h.name+' 的坐标超出当前城市范围，请核对 WGS84 位置。');
   return {...h,lat,lon,locationSource:row.dataset.source||'手动补充'};
  };
  return {...s,hotels:s.hotels.map(patch),hotelStays:s.hotelStays?.map(patch)};
@@ -169,7 +174,7 @@ async function resolveHotelLocations(s,c,progress){
  const known=new Map(),missing=new Map();
  for(const h of records){
   const id=locationKey(h,s);
-  if(TripRoutes.valid(h))known.set(id,{lat:h.lat,lon:h.lon,locationSource:h.locationSource});
+  if(hotelInCity(h,s))known.set(id,{lat:h.lat,lon:h.lon,locationSource:h.locationSource});
   else missing.set(id,h);
  }
  for(const id of known.keys())missing.delete(id);
@@ -177,7 +182,7 @@ async function resolveHotelLocations(s,c,progress){
  const entries=[...missing].map(([id,h])=>({id,h,cityName:c.cities[h.city].name}));
  function accept(item,point,source){
   const row=locationInputs.get(item.id);
-  if(!row?.isConnected||!TripRoutes.valid(point))return;
+  if(!row?.isConnected||!point||!hotelInCity({...point,city:item.h.city},s))return;
   const [lat,lon]=row.querySelectorAll('[data-axis]');
   if(lat.value||lon.value)return;
   lat.value=point.lat;lon.value=point.lon;
@@ -197,7 +202,7 @@ async function resolveHotelLocations(s,c,progress){
      batch.forEach((item,j)=>{
       const p=reply?.points?.[j];
       const area=TravelWorld.city(item.cityName);
-      if(area&&p?.crs==='WGS84'&&TravelWorld.within(area,p))accept(item,Domestic.hotelPoint(p),'携程日本酒店地图（近似位置）');
+      if(area&&p?.crs==='WGS84'&&TravelWorld.within(area,p))accept(item,Domestic.hotelPoint(p),'携程境外酒店地图（近似位置）');
       else if(!area&&p?.crs==='BD09')accept(item,Domestic.hotelPoint(p),'携程酒店地图（百度坐标转换）');
      });
     }
@@ -214,9 +219,9 @@ async function resolveHotelLocations(s,c,progress){
    }catch{break} // A map outage should not block the remaining quotes.
   }
  }
- const patch=h=>TripRoutes.valid(h)?h:{...h,...known.get(locationKey(h,s))};
+ const patch=h=>hotelInCity(h,s)?h:{...h,...known.get(locationKey(h,s))};
  const hotels=s.hotels.map(patch),hotelStays=(s.hotelStays||[]).map(patch);
- const located=[...hotels,...hotelStays].filter(h=>cities.has(h.city)&&TripRoutes.valid(h));
+ const located=[...hotels,...hotelStays].filter(h=>cities.has(h.city)&&hotelInCity(h,s));
  c.hotelSources=[...new Set(located.map(h=>h.locationSource).filter(Boolean))];
  const available=new Set(located.map(h=>h.city));
  c.pendingVisits=c.visits.filter(p=>!available.has(p.cityId));
@@ -226,7 +231,7 @@ async function resolveHotelLocations(s,c,progress){
   c.visits=c.visits.filter(p=>available.has(p.cityId));
   $('geoEditor').open=true;
  }
- const usable=h=>!available.has(h.city)||TripRoutes.valid(h);
+ const usable=h=>!available.has(h.city)||hotelInCity(h,s);
  c.excludedHotels=hotels.some(h=>!usable(h))||hotelStays.some(h=>!usable(h));
  return {...s,hotels:hotels.filter(usable),hotelStays:hotelStays.filter(usable)};
 }

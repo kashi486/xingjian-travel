@@ -6,7 +6,7 @@ const auditReasons = {
   malformed:'截图记录格式无效，无法核对', price_missing:'缺少可核对的展示起价', price_ambiguous:'存在多个不同金额，起价不明确',
   price_invalid:'起价无效，需要大于零且最多两位小数', hotel_unchecked:'酒店当前每晚展示价未核对',
   hotel_name:'缺少酒店名称', flight_number:'航班号缺失或格式不完整', flight_time:'缺少有效的起飞或到达时间',
-  overnight:'抵达时间不晚于起飞时间或标记跨日，当前 GA 仅处理当天抵达'
+  overnight:'抵达时间不晚于起飞时间或标记跨日，截图估算仅处理国内当天抵达'
 };
 function taskLabel(t) {
   if (!t) return '未知查询';
@@ -242,7 +242,7 @@ function preparePricingRun(context) {
     }
   }
   if(isInternational()&&source==='snapshot'&&base?.mode==='demo')throw Error('境外行程不使用示例价格，请查询携程或录入实际机酒报价。');
-  if(isInternational()&&source==='snapshot'&&base?.manual&&!base.flights.length)throw Error('日本路线尚无机票报价。请在第 3 步使用浏览器扩展查询，或录入实际机票和住宿。');
+  if(isInternational()&&source==='snapshot'&&base?.manual&&!base.flights.length)throw Error('境外路线尚无机票报价。请在第 3 步使用浏览器扩展查询，或录入实际机票和住宿。');
   let pricing;
   if (source==='estimate') {
     if(availability.screenshotReason)throw Error(availability.screenshotReason);

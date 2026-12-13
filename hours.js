@@ -34,6 +34,7 @@ const VisitHours=(()=>{
  }
  // Only city-specific aliases or nearby name variants, never proximity alone.
  const world=typeof module==='object'&&module.exports?require('./international.js'):globalThis.TravelWorld;
+ const routes=typeof module==='object'&&module.exports?require('./routes.js'):TripRoutes;
  const aliases={
   东京:{東京タワー:'东京塔',tokyotower:'东京塔',浅草寺本堂:'浅草寺',浅草觀音:'浅草寺',東京スカイツリー:'东京晴空塔',明治神宮:'明治神宫',上野恩賜公園:'上野公园',渋谷スクランブル交差点:'涩谷十字路口'},
   大阪:{大阪城天守閣:'大阪城天守阁',通天閣:'通天阁',道頓堀:'道顿堀',心斎橋筋商店街:'心斋桥筋商店街',梅田スカイビル:'梅田蓝天大厦',海遊館:'大阪海游馆'},
@@ -43,11 +44,12 @@ const VisitHours=(()=>{
   杭州:{雷峰塔景区:'雷峰塔'},西安:{秦始皇帝陵博物院兵马俑博物馆:'秦始皇兵马俑',秦始皇兵马俑博物馆:'秦始皇兵马俑'}
  };
  function canonical(city,name){
-  city=city.replace(/市$/,'');
+  if(!Object.hasOwn(world.cities,city))city=city.replace(/市$/,'');
   const n=String(name||'').normalize('NFKC').replace(/[\s·•‐‑—-]/g,'').toLowerCase();
   const local=n.startsWith(city+'市')?n.slice(city.length+1):n;
   const map=aliases[city];
-  return map&&Object.hasOwn(map,local)?map[local]:local;
+  if(map&&Object.hasOwn(map,local))return map[local];
+  return world.city(city)?routes.landmark(city,local)?.[0]||local:local;
  }
  function meters(a,b){
   return 111320*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos((a.lat+b.lat)*Math.PI/360));
@@ -63,8 +65,35 @@ const VisitHours=(()=>{
   return d<=600&&stem(x).length>=2&&stem(x)===stem(y);
  }
  function published(p){
-  const city=p.city.replace(/市$/,''),name=canonical(city,p.name);
+  const city=Object.hasOwn(world.cities,p.city)?p.city:p.city.replace(/市$/,''),name=canonical(city,p.name);
   const near=(lat,lon,r)=>meters(p,{lat,lon})<=r;
+  if(world.city(city)?.code==='sel'){
+   const url='https://royal.khs.go.kr/ENG/contents/R702000000.do';
+   const season=(days,months,closing)=>({days,months,slots:[[540,closing,closing-60]]});
+   const exceptMon=[0,2,3,4,5,6],exceptTue=[0,1,3,4,5,6];
+   if(name==='景福宫'&&near(37.579884,126.9768,450))
+    return {source:'景福宫 · 韩国宫陵遗迹本部',url,raw:'周二闭馆，09:00 开放，按季节于 17:00 至 18:30 闭馆，提前 1 小时停止入场。节假日调休另核',
+     rules:[season(exceptTue,[11,12,1,2],1020),season(exceptTue,[3,4,5,9,10],1080),season(exceptTue,[6,7,8],1110)]};
+   if(name==='昌德宫'&&near(37.579444,126.991667,450))
+    return {source:'昌德宫 · 韩国宫陵遗迹本部',url,raw:'不含后苑。周一闭馆，09:00 开放，按季节于 17:30 至 18:30 闭馆，提前 1 小时停止入场。节假日调休另核',
+     rules:[season(exceptMon,[11,12,1],1050),season(exceptMon,[2,3,4,5,9,10],1080),season(exceptMon,[6,7,8],1110)]};
+   if(name==='德寿宫'&&near(37.566111,126.975,250))
+    return {source:'德寿宫 · 韩国宫陵遗迹本部',url,raw:'宫区周一闭馆，09:00–21:00，20:00 停止入场。展馆开放时间与节假日调休另核',
+     rules:[{days:exceptMon,slots:[[540,1260,1200]]}]};
+  }
+  if(city==='新加坡'&&name==='国家美术馆'&&near(1.29049,103.85186,180))
+   return {source:'新加坡国家美术馆',url:'https://www.nationalgallery.sg/sg/en/visit/visitor-information.html',
+    raw:'10:00–19:00，18:30 停止入场。部分展厅可能关闭',rules:[{days:all(),slots:[[600,1140,1110]]}]};
+  if(city==='新加坡'&&name==='新加坡植物园'&&near(1.3151,103.8162,800))
+   return {source:'新加坡植物园',url:'https://sbg.nparks.gov.sg/visit/general-info/',
+    raw:'公共园区每日 05:00–24:00，专类园和展馆另核',rules:[{days:all(),slots:[[300,1440]]}]};
+  if(city==='曼谷'&&name==='大皇宫'&&near(13.750139,100.492028,400))
+   return {source:'曼谷大皇宫',url:'https://www.royalgrandpalace.th/en/buy-ticket',
+    raw:'08:30–16:30，15:30 停止售票。王室活动期间另核',rules:[{days:all(),slots:[[510,990,930]]}]};
+  if(city==='巴黎'&&name==='卢浮宫'&&near(48.861111,2.335833,400))
+   return {source:'卢浮宫',url:'https://www.louvre.fr/en/visit/hours-admission',
+    raw:'周二及 1 月 1 日、5 月 1 日、12 月 25 日闭馆。周三、五 21:00 闭馆，其余开放日 18:00 闭馆。排程预留提前 30 分钟清场时间',
+    annualClosures:['01-01','05-01','12-25'],rules:[{days:[0,1,4,6],slots:[[540,1050,1020]]},{days:[3,5],slots:[[540,1230,1200]]}]};
   if(city==='东京'&&name==='浅草寺'&&near(35.714765,139.796655,350))
    return {source:'浅草寺 · 本堂',url:'https://www.senso-ji.jp/guide/guide04.html',raw:'4–9 月 06:00–17:00，10–3 月 06:30–17:00',
     rules:[{days:all(),months:[4,5,6,7,8,9],slots:[[360,1020]]},{days:all(),months:[10,11,12,1,2,3],slots:[[390,1020]]}]};

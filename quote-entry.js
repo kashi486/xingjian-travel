@@ -8,21 +8,38 @@ quotePanel.innerHTML=`<div class="title"><h2>每次查到的报价，直接录�
 <div id="qHotel" class="form two" hidden><label>入住城市<select id="qCity"></select></label><label>酒店全名<input id="qHotelName" maxlength="300" placeholder="照录完整名称，包含分店名称"></label><label>房型（可选）<input id="qRoomType" maxlength="300" placeholder="填写该报价对应的完整房型"></label><label>纬度（WGS84，选填）<input id="qLat" type="number" step="any" min="-90" max="90"></label><label>经度（选填）<input id="qLon" type="number" step="any" min="-180" max="180"></label><label>入住日期<input id="qCheckIn" type="date"></label><label>退房日期<input id="qCheckOut" type="date"></label></div>
 <div class="form two"><label id="qPriceLabel">含税总价 / 元<input id="qPrice" type="number" min="0" step="0.01" placeholder="请输入实际查到的总价"></label><label>人数、房间及行李口径<input id="qBasis" placeholder="例如：1成人、含所需行李；酒店1间房"></label></div>
 <label>网页原文或本次查询内容（可选，留存核对）<textarea id="qRaw" maxlength="5000" placeholder="直接粘贴本次获得的内容；不会自动猜测其中的航班、日期或价格"></textarea></label><label class="check"><input type="checkbox" id="qConfirmed">我已核对日期、总价与所需人数/房间/行李口径；所有录入报价的口径一致。</label>
-<div class="actions"><button id="qSave">保存这条报价</button><button id="qBackup">下载实际报价备份</button><button id="qRestore">恢复本机报价</button><button id="restoreJP" hidden>恢复上次日本报价</button></div><p class="message" id="qMessage" role="status" aria-live="polite"></p><div id="qList"></div>`;
+<div class="actions"><button id="qSave">保存这条报价</button><button id="qBackup">下载实际报价备份</button><button id="qRestore">恢复本机报价</button><button id="restoreJP" hidden>恢复上次日本报价</button><button id="restoreWorld" hidden>恢复上次跨国 / 其他境外报价</button></div><p class="message" id="qMessage" role="status" aria-live="polite"></p><div id="qList"></div>`;
 document.querySelector('.results .notice').after(quotePanel);
 const qNow=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);$('qTime').value=qNow();
-function currentCities(){collect();return TravelWorld.markCities([{id:$('home').value,name:$('homeName').value.trim()||snapshot.cities.find(c=>c.id===$('home').value)?.name,x:12,y:60},...stations.map((st,i)=>({id:st.id,name:st.name.trim(),x:35+i*5,y:20+i*10}))]);}
+function currentCities(){collect();return TravelWorld.markCities([{id:$('home').value,name:$('homeName').value.trim(),x:12,y:60},...stations.map((st,i)=>({id:st.id,name:st.name.trim(),x:35+i*5,y:20+i*10}))]);}
 function quoteOptions(){const cities=currentCities();for(const id of ['qFrom','qTo','qCity']){const selected=$(id).value;const options=id==='qCity'?cities.slice(1):cities;$(id).innerHTML=options.map(c=>`<option value="${esc(c.id)}">${esc(c.name||'未填写城市')}</option>`).join('');if(options.some(c=>c.id===selected))$(id).value=selected;}}
 function syncManualCities(){const cities=currentCities();if(cities.some(c=>!c.name)||new Set(cities.map(c=>c.name)).size!==cities.length)throw Error('先填写互不重复的城市名称');
  for(const old of snapshot.cities){const updated=cities.find(c=>c.id===old.id);const used=snapshot.flights.some(f=>f.from===old.id||f.to===old.id)||(snapshot.hotelStays||[]).some(h=>h.city===old.id)||(snapshot.activities||[]).some(a=>a.city===old.id);if(used&&(!updated||updated.name!==old.name))throw Error('已录入报价的城市不能直接改名或移除；请先删除关联报价');}
  snapshot.cities=TravelWorld.markCities([...snapshot.cities.filter(c=>!cities.some(n=>n.id===c.id)),...cities]);snapshot.timezone=TravelWorld.international(snapshot.cities)?'city-local':'Asia/Shanghai';}
 function recordList(){const entries=[...snapshot.flights.map(x=>({type:'flight',x,label:`${snapshot.cities.find(c=>c.id===x.from)?.name} → ${snapshot.cities.find(c=>c.id===x.to)?.name} · ${x.number||'航班号未提供'} · ${x.airline||'航空公司未提供'} · ${x.departure} · ¥${x.price}`})),...(snapshot.hotelStays||[]).map(x=>({type:'hotel',x,label:`${x.name} · ${x.checkIn}—${x.checkOut} · 整段 ¥${x.totalPrice}`})),...(snapshot.activities||[]).map(x=>({type:'activity',x,label:`旧活动记录 · ${x.name} · ¥${x.price}（仅供核对，以预计当地支出为准）`}))];return entries;}
 function quoteList(){if(!snapshot.manual&&!snapshot.automatic){$('qList').textContent='尚未录入实际报价。';return;}const entries=recordList();$('qList').innerHTML=entries.map(e=>`<div class="row"><div>${esc(e.label)}<div class="hint">${esc(e.x.provenance?.provider||'人工录入')} · ${esc(e.x.provenance?.capturedAt||'')} · ${esc(e.x.provenance?.basis||'')}</div></div><button data-delete-quote="${esc(e.x.id)}">删除</button></div>`).join('')||'实际报价集为空。';}
-const quoteStorageKey=(abroad=isInternational())=>abroad?quoteKey+'.jp':quoteKey;
-function updateRestoreJP(){try{$('restoreJP').hidden=!localStorage.getItem(quoteKey+'.jp')||isInternational()}catch{}}
-window.addEventListener('travel-config-change',updateRestoreJP);
-let restoreJapan=false; $('restoreJP').onclick=()=>{restoreJapan=true;try{$('qRestore').click()}finally{restoreJapan=false}};
-function writeLocal(){try{localStorage.setItem(quoteStorageKey(TravelWorld.international(snapshot.cities)),JSON.stringify({snapshot,stations,home:$('home').value,start:$('start').value,end:$('end').value,budget:$('budget').value}));}catch{throw Error('本机存储不可用或已满，请立即下载备份');}}
+// Preserve the 0.9.1 Japan cache when collecting a new multi-country trip.
+function quoteStorageKey(abroad=isInternational(),cities=[{name:$('homeName').value},...stations]){
+ if(!abroad)return quoteKey;
+ const areas=cities.map(c=>TravelWorld.city(c.name)).filter(Boolean);
+ return quoteKey+(areas.length&&areas.every(a=>a.iso==='JP')?'.jp':'.world');
+}
+function updateRestoreButtons(){
+ try{
+  const key=quoteStorageKey();
+  for(const [id,suffix] of [['restoreJP','.jp'],['restoreWorld','.world']]){
+   const other=quoteKey+suffix;
+   $(id).hidden=other===key||!localStorage.getItem(other);
+  }
+ }catch{}
+}
+window.addEventListener('travel-config-change',updateRestoreButtons);
+$('homeRegion').addEventListener('change',updateRestoreButtons);
+let restoreKey='';
+for(const [id,suffix] of [['restoreJP','.jp'],['restoreWorld','.world']]){
+ $(id).onclick=()=>{restoreKey=quoteKey+suffix;try{$('qRestore').click()}finally{restoreKey=''}};
+}
+function writeLocal(){try{localStorage.setItem(quoteStorageKey(TravelWorld.international(snapshot.cities),snapshot.cities),JSON.stringify({snapshot,stations,home:$('home').value,start:$('start').value,end:$('end').value,budget:$('budget').value}));}catch{throw Error('本机存储不可用或已满，请立即下载备份');}}
 function manualBadge(){
  $('source').textContent=(snapshot.automatic?'来源：携程页面采集（仅字段校验，未核实库存）｜最近采集：':'来源：手动录入报价（非联网验价）｜最近保存：')+snapshot.capturedAt;
  const references=snapshot.automatic&&!snapshot.automaticReady&&snapshot.automaticTasks?.length&&
@@ -39,7 +56,7 @@ $('qSave').onclick=()=>{if(busy)return;try{
  const id='manual-'+crypto.randomUUID();const provenance={provider:$('qProvider').value,capturedAt:captured,sourceUrl:link,basis:need('qBasis'),rawText:$('qRaw').value,userConfirmed:true};let item;
  if(type==='flight'){const departure=need('qDeparture').replace('T',' '),arrival=need('qArrival').replace('T',' ');const names=Object.fromEntries(currentCities().map(c=>[c.id,c.name]));
  const wall=t=>Date.parse(t.replace(' ','T')+'Z');
- if(TravelWorld.flightMinutes(names[$('qFrom').value],names[$('qTo').value],wall(departure),wall(arrival))<=0)throw Error('到达时间必须晚于起飞时间，请核对两地时区。');item={id,from:$('qFrom').value,to:$('qTo').value,departure,arrival,price,connections:Number($('qConnections').value),number:need('qNumber'),airline:need('qAirline'),provenance};}
+ if(!(TravelWorld.flightMinutes(names[$('qFrom').value],names[$('qTo').value],wall(departure),wall(arrival))>0))throw Error('到达时间必须晚于起飞时间，请核对两地时区。');item={id,from:$('qFrom').value,to:$('qTo').value,departure,arrival,price,connections:Number($('qConnections').value),number:need('qNumber'),airline:need('qAirline'),provenance};}
  if(type==='hotel'){const checkIn=need('qCheckIn'),checkOut=need('qCheckOut');if(checkOut<=checkIn)throw Error('退房日期必须晚于入住日期');item={id,city:$('qCity').value,hotel:id,name:need('qHotelName'),roomType:$('qRoomType').value.trim()||null,checkIn,checkOut,totalPrice:price,provenance};}
  if(type==='hotel'&&($('qLat').value||$('qLon').value)){
   const lat=$('qLat').valueAsNumber,lon=$('qLon').valueAsNumber;
@@ -51,8 +68,8 @@ $('qSave').onclick=()=>{if(busy)return;try{
  }catch(e){$('qMessage').className='message error';$('qMessage').textContent=e.message;}};
 $('qList').onclick=e=>{const b=e.target.closest('[data-delete-quote]');if(!b||busy)return;for(const key of ['flights','hotelStays','activities'])snapshot[key]=(snapshot[key]||[]).filter(x=>x.id!==b.dataset.deleteQuote);invalidate();manualBadge();try{writeLocal();}catch(e){$('qMessage').textContent=e.message;}};
 $('qBackup').onclick=()=>{if(!snapshot.manual&&!snapshot.automatic){$('qMessage').textContent='尚未录入实际报价。';return;}download('manual-travel-quotes.json',snapshot);};
-$('qRestore').onclick=()=>{try{const raw=localStorage.getItem(quoteStorageKey(restoreJapan||isInternational()));if(!raw)throw Error('此浏览器中还没有保存的实际报价');const saved=JSON.parse(raw);TravelGA.validate(saved.snapshot);snapshot=saved.snapshot;$('start').value=saved.start;$('end').value=saved.end;$('budget').value=saved.budget;setup();$('home').value=saved.home;$('homeName').value=snapshot.cities.find(c=>c.id===saved.home).name;stations=saved.stations;homeRegion();rules();invalidate();quoteOptions();manualBadge();$('qMessage').textContent='已恢复本机报价及城市设置。';}catch(e){$('qMessage').textContent=e.message;}};
-updateRestoreJP();$('qType').onchange();quoteOptions();if(stations.length)$('qTo').value=stations[0].id;quoteList();
+$('qRestore').onclick=()=>{try{const raw=localStorage.getItem(restoreKey||quoteStorageKey());if(!raw)throw Error('此浏览器中还没有保存的实际报价');const saved=JSON.parse(raw);TravelGA.validate(saved.snapshot);snapshot=saved.snapshot;$('start').value=saved.start;$('end').value=saved.end;$('budget').value=saved.budget;setup();$('home').value=saved.home;$('homeName').value=snapshot.cities.find(c=>c.id===saved.home).name;stations=saved.stations;homeRegion();rules();invalidate();quoteOptions();manualBadge();$('qMessage').textContent='已恢复本机报价及城市设置。';}catch(e){$('qMessage').textContent=e.message;}};
+updateRestoreButtons();$('qType').onchange();quoteOptions();if(stations.length)$('qTo').value=stations[0].id;quoteList();
 const baseSetup=setup;setup=function(){baseSetup();quoteOptions();quoteList();};
 try{if(localStorage.getItem(quoteKey))$('qMessage').textContent='本机有已保存的报价，可点击“恢复本机报价”继续。';}catch{}
 quotePanel.addEventListener('focusin',e=>{if(e.target.tagName==='SELECT')quoteOptions();});

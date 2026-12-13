@@ -45,10 +45,95 @@ https://lbs.amap.com/api/webservice/guide/api-advanced/newpoisearch
 东京 TYO（酒店城市 228），大阪 OSA（酒店城市 219），日本 countryId 78。
 https://hotels.ctrip.com/hotel/tokyo228/ · https://hotels.ctrip.com/hotel/Osaka219/
 https://hotels.ctrip.com/international/country78/city/
-当地民用时间采用 Asia/Tokyo 和 Asia/Shanghai，当前范围内使用 UTC+9、UTC+8。跨时区实际时长与页面时长必须一致。
+当地民用时间采用 Asia/Tokyo 和 Asia/Shanghai，这条路线使用 UTC+9、UTC+8。跨时区实际时长与页面时长必须一致。
 日本景点、酒店标记仅供近似定位，须核对入口。日本底图按 WGS84 定位，不作中国大陆地图偏移转换。
 浅草寺本堂 https://www.senso-ji.jp/guide/guide04.html
 东京塔主展望台 https://ticket.tokyotower.co.jp/en/staff_column/
 大阪城天守阁 https://osakacastle.net/guide/
 通天阁 https://www.tsutenkaku.co.jp/annai/
 开放时间按预计游览日计算。节假日、维护和临时闭馆请以景区最新公告为准。
+
+2026-12-13 境外城市目录
+城市数字标识与中文名依据携程公开的城市 ID 表，并用携程海外酒店和 Trip.com 公开酒店目录补充国家及地区标识。
+https://pages.c-ctrip.com/commerce/Car_Open_API_Platform/cn/summary/constant.html
+https://hotels.ctrip.com/international/landmarks/
+https://www.trip.com/hotels/country/uzbekistan.html
+https://www.trip.com/hotels/country/mongolia.html
+港澳台沿用原携程城市查询目录。IATA 城市和机场代码结合 airportsdata 的多机场城市表和 OurAirports 定期客运机场表，经地名、国家和地理位置匹配。目录仅代表可构造查询，不保证有直飞航班、当日库存或可读报价。
+https://github.com/mborsetti/airportsdata
+https://ourairports.com/data/ （公共领域）
+地名、中心坐标和时区摘编自 GeoNames 的 cities15000 和 cities500，按携程城市去重，选点框为估算范围，不表示行政边界。
+© GeoNames contributors，CC BY 4.0 https://www.geonames.org/ · https://download.geonames.org/export/dump/ · https://creativecommons.org/licenses/by/4.0/
+中文国家和地区名称参考 Unicode CLDR https://github.com/unicode-org/cldr-json
+
+The MIT License (MIT)
+
+Copyright (c) 2020- Mike Borsetti <mike@borsetti.com>
+
+This project includes data from https://github.com/mwgg/Airports Copyright
+(c) 2014 mwgg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2015-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+境外开放地图地标参考坐标来自 Wikidata P625（CC0），各条 Q 编号见 routes.js。标记为近似位置，须核实入口。
+首尔宫殿开放时间 https://royal.khs.go.kr/ENG/contents/R702000000.do ，节假日调休另核。
+境外各站按当地民用日期填写，时差由浏览器的 IANA 时区数据和日期计算。夏令时切换时遇到重复或不存在的当地时刻需另选班次。
+未匹配城市查询标识的目的地补自 GeoNames 主城、行政中心和部分人口较多的城市，仅供地图定位、实际报价手动录入与规划。

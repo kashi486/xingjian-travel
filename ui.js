@@ -51,6 +51,7 @@
   const current = typeof snapshot === 'object' && snapshot ? snapshot : {};
   showTab(current.automatic ? 'ext' : current.manual ? 'manual' : 'demo');
   if(new URLSearchParams(location.search).get('route')==='japan')startJapan();
+  if(new URLSearchParams(location.search).get('route')==='world')startWorld();
 
   // 截图候选“填入录入表”时，自动切到手动录入页。
   const qPrice = byId('qPrice');
@@ -151,7 +152,7 @@
       msg.append(`正在核对：${checkout.name} · ${checkout.roomType}，整段在线支付 ¥${checkout.totalPrice}（${observedAt} 采集）。`,document.createElement('br'),
         discounts + '请在酒店页核实当前价格、税费、到店另付费用和本人可用的优惠。将含税的实际全程总额填入下方，核对后勾选并保存。');
     } else msg.append(`正在补录：${taskName(t)}。`, document.createElement('br'),
-      t.type === 'flight' ? '打开下面的携程查询页，挑一个当天到达的航班，照录起飞/到达时间、航班号、航空公司和含税总价。'
+      t.type === 'flight' ? (t.international?'请按起飞地和落地地的当地日期与时刻录入，确保落地日与入住日或返程期限一致，并核对航班号、航空公司和人民币含税总价。':'打开下面的携程查询页，挑一个当天到达的航班，照录起飞/到达时间、航班号、航空公司和含税总价。')
                           : '打开下面的携程查询页，挑一家酒店，照录酒店全名和这几晚的含税总价。');
     const link = document.createElement('a');
     link.href = checkout ? byId('qUrl').value : t.url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = checkout ? '打开这家酒店核对 ↗' : '打开携程查询页 ↗';
@@ -199,7 +200,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem(quoteStorageKey()) || 'null')?.snapshot;
       if (!saved?.automatic || saved.automaticReady || !saved.automaticTasks?.length) return;
-      resume.textContent = isInternational() ? '恢复上次日本机酒报价' : '继续上次未完成的行程';
+      resume.textContent = isInternational() ? (quoteStorageKey().endsWith('.jp')?'恢复上次日本机酒报价':'恢复上次境外机酒报价') : '继续上次未完成的行程';
       resume.hidden = false;
     } catch { /* Manual restore displays its validation error if the saved data is invalid. */ }
   }

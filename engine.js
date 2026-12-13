@@ -30,8 +30,10 @@ const TravelGA=(()=>{
   if(s.schema!==1||s.currency!=='CNY')throw Error('请使用 schema=1 和人民币 CNY 报价');
   const international=world.international(s.cities);
   if(international&&s.mode==='demo')throw Error('境外行程请使用实际报价，不能套用国内示例价格。');
-  if(s.timezone!==(international?'city-local':'Asia/Shanghai')||s.cities.some(c=>(international||c.timezone!=null)&&c.timezone!==world.zone(c.name)))
-   throw Error('请核对快照时区。境外行程用 city-local，城市需标明 Asia/Shanghai 或 Asia/Tokyo，航班按起降城市当地时间填写。');
+  if(s.timezone!==(international?'city-local':'Asia/Shanghai')||s.cities.some(c=>
+   (international||c.timezone!=null)&&c.timezone!==world.zone(c.name)||
+   !world.city(c.name)&&(c.iso&&c.iso!=='CN'||c.countryId&&String(c.countryId)!=='1')))
+   throw Error('请核对快照的城市和时区。境外行程用 city-local，每座城市填写目录中对应的 IANA 时区，航班按起降城市当地时间填写。');
   if(!s.source||!s.capturedAt||!['demo','imported'].includes(s.mode))throw Error('请提供来源、采集时间和 mode（demo 或 imported）');
   const ids=s.cities.map(c=>c.id);if(new Set(ids).size!==ids.length)throw Error('城市编号不能重复');
   if(s.cities.some(c=>!c.name||typeof c.id!=='string'||!Number.isFinite(c.x)||!Number.isFinite(c.y)))throw Error('城市需有 id、name 和示意坐标 x/y');
@@ -39,18 +41,21 @@ const TravelGA=(()=>{
   if(s.activities!==undefined&&(!Array.isArray(s.activities)||s.activities.length>50000))throw Error('旧活动费用数组无效或过大');
   for(const rows of [s.flights,s.hotels,s.hotelStays,s.activities]){
    if(Array.isArray(rows)&&rows.some(q=>q.currency!=null&&q.currency!=='CNY'||q.provenance?.currency!=null&&q.provenance.currency!=='CNY'))
-    throw Error('所有报价均须为人民币 CNY，不能把日元直接计入预算。');
+    throw Error('所有报价均须为人民币 CNY，不能把其他币种直接计入预算。');
   }
   const names=Object.fromEntries(s.cities.map(c=>[c.id,c.name]));
   const utcWall=x=>Date.parse(x.replace(' ','T')+'Z');
-  const elapsed=f=>world.flightMinutes(names[f.from],names[f.to],utcWall(f.departure),utcWall(f.arrival));
+  const validElapsed=f=>{
+   const minutes=world.flightMinutes(names[f.from],names[f.to],utcWall(f.departure),utcWall(f.arrival));
+   const e=f.provenance?.evidence;
+   return minutes>0&&(!e?.internationalFare||minutes===e.flightMinutes);
+  };
   const validTime=x=>typeof x==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(x)&&Number.isFinite(utcWall(x))&&clock(utcWall(x))===x;
   const money=x=>Number.isFinite(x)&&x>=0;
   const optionalText=x=>x===undefined||x===null||typeof x==='string'&&x.length<=300;
   if(s.flights.some(f=>!optionalText(f.number)||!optionalText(f.airline)))throw Error('航班号、航空公司必须是文本且不超过300字');
   if(s.hotels.some(h=>!optionalText(h.roomType))||(Array.isArray(s.hotelStays)&&s.hotelStays.some(h=>!optionalText(h.roomType))))throw Error('酒店房型必须是文本且不超过300字');
-  if(s.flights.some(f=>!ids.includes(f.from)||!ids.includes(f.to)||f.from===f.to||!validTime(f.departure)||!validTime(f.arrival)||elapsed(f)<=0||!money(f.price)||!Number.isInteger(f.connections)||f.connections<0))throw Error('航班字段无效：检查城市、时间、总价和中转次数');
-  if(international&&s.flights.some(f=>f.departure.slice(0,10)!==f.arrival.slice(0,10)))throw Error('当前境外行程只支持两地当地日期相同的航班，请更换跨日航班。');
+  if(s.flights.some(f=>!ids.includes(f.from)||!ids.includes(f.to)||f.from===f.to||!validTime(f.departure)||!validTime(f.arrival)||!validElapsed(f)||!money(f.price)||!Number.isInteger(f.connections)||f.connections<0))throw Error('航班字段无效：检查起降城市、当地日期、夏令时、总价和中转次数');
   if(s.hotels.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.date)||!money(h.price)))throw Error('酒店字段无效');
   if(s.hotelStays!==undefined&&(!Array.isArray(s.hotelStays)||s.hotelStays.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.checkIn)||!/^\d{4}-\d\d-\d\d$/.test(h.checkOut)||h.checkOut<=h.checkIn||!money(h.totalPrice))))throw Error('整段酒店报价无效');
   const keys=s.hotels.map(h=>[h.city,h.hotel,h.date].join('|'));if(new Set(keys).size!==keys.length)throw Error('同一酒店同一晚只能有一个可比报价');
@@ -62,6 +67,13 @@ const TravelGA=(()=>{
  function legacyLocalSpend(snapshot,city){
   return moneySum(...(snapshot.activities||[]).filter(row=>row.city===city).map(row=>row.price));
  }
+ // Transfers and rest consume real hours. Curfews and hotel dates use local
+ // clocks, which may jump while the traveller is on the way or asleep.
+ function afterHours(name,wall,hours){
+  if(!world.city(name))return wall+hours*H;
+  const t=world.instant(name,wall)+hours*H;
+  return world.localStamp(name,t).getTime();
+ }
  function evaluate(g,s,c,cache){
   const lookup=Object.fromEntries(s.cities.map(x=>[x.id,x]));
   let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
@@ -70,26 +82,37 @@ const TravelGA=(()=>{
   function fail(message){return {feasible:false,reasons:[...reasons,message],violation:100+reasons.length,legs,stays,cost,transport};}
   for(let leg=0;leg<=g.route.length;leg++){
    const target=leg<g.route.length?g.route[leg]:c.home;
+   const fromName=lookup[current].name,toName=lookup[target].name;
+   const abroad=!!(world.city(fromName)||world.city(toName));
    const departDate=date(now), earliest=leg===0?stamp(departDate,c.leave):now;
    const flightKey=JSON.stringify([current,target,departDate,earliest]);
    let candidates=cache?.flights.get(flightKey);
    if(!candidates){
-    candidates=s.flights.filter(f=>f.from===current&&f.to===target&&f.departure.slice(0,10)===departDate&&f.departure.slice(0,10)===f.arrival.slice(0,10)&&f.connections<=c.connections)
-    .map(f=>({...f,dep:Date.parse(f.departure.replace(' ','T')+'Z'),arr:Date.parse(f.arrival.replace(' ','T')+'Z')}))
-    .filter(f=>f.dep-(c.ground+c.buffer)*H>=earliest&&f.arr+c.ground*H<=stamp(departDate,c.arrive))
+    candidates=s.flights.filter(f=>f.from===current&&f.to===target&&f.departure.slice(0,10)===departDate&&(abroad||f.arrival.slice(0,10)===departDate)&&f.connections<=c.connections)
+    .map(f=>{
+     const dep=Date.parse(f.departure.replace(' ','T')+'Z'),arr=Date.parse(f.arrival.replace(' ','T')+'Z');
+     const leave=afterHours(fromName,dep,-(c.ground+c.buffer)),reach=afterHours(toName,arr,c.ground);
+     return {...f,dep,arr,leave,reach};
+    })
+    .filter(f=>{
+     if(!(f.leave>=earliest&&f.reach<=stamp(date(f.arr),c.arrive)))return false;
+     if(!abroad)return true;
+     if(target===c.home)return f.reach<=stamp(c.end,24);
+     const rule=c.cities[target];
+     return date(f.reach)===date(f.arr)&&(!rule.arrivalDate||
+       (date(f.reach)>=rule.arrivalDate&&f.reach<stamp(rule.arrivalDate,24*(rule.flex+1))));
+    })
     .sort((a,b)=>a.price-b.price||a.dep-b.dep);
     cache?.flights.set(flightKey,candidates);
    }
    if(!candidates.length)return fail(`${lookup[current].name}→${lookup[target].name} ${departDate}：无符合离店、中转及到达时间限制的航班`);
    const f=candidates[g.flight[leg]%candidates.length];
-   const leave=f.dep-(c.ground+c.buffer)*H,reach=f.arr+c.ground*H;
-   // Leave/reach remain local wall clocks for curfews, lodging, ACO and fatigue.
-   // Only elapsed travel time crosses the zone boundary.
-   const fromName=lookup[current].name,toName=lookup[target].name;
-   const doorHours=world.flightMinutes(fromName,toName,leave,reach)/60;
-   const localTimes=world.city(fromName)||world.city(toName)?{
+   const {leave,reach}=f;
+   const flightMinutes=world.flightMinutes(fromName,toName,f.dep,f.arr);
+   const doorHours=abroad?flightMinutes/60+2*c.ground+c.buffer:(reach-leave)/H;
+   const localTimes=abroad?{
     departureZone:world.zone(fromName),arrivalZone:world.zone(toName),
-    flightMinutes:world.flightMinutes(fromName,toName,f.dep,f.arr)
+    flightMinutes
    }:{};
    transport+=doorHours;cost=moneySum(cost,f.price);air=moneySum(air,f.price);
    legs.push({...f,optionCount:candidates.length,leave:clock(leave),reach:clock(reach),doorHours,...localTimes});
@@ -102,8 +125,8 @@ const TravelGA=(()=>{
    }
    const roomAccess=Math.max(reach,stamp(date(reach),15));
    const lastSleep=Math.max(stamp(date(reach+(nights-1)*DAY),23),roomAccess);
-   const ready=Math.max(stamp(endDate,c.leave),lastSleep+c.rest*H);
-   if(date(ready)!==endDate)return fail(`${lookup[target].name}：休息时间不足以衔接离店日期`);
+   const ready=Math.max(stamp(endDate,c.leave),afterHours(toName,lastSleep,c.rest));
+   if(!Number.isFinite(ready)||date(ready)!==endDate)return fail(`${lookup[target].name}：休息时间不足以衔接离店日期，请核对当地时刻`);
    const hotelKey=JSON.stringify([target,date(reach),nights]);
    let options=cache?.hotels.get(hotelKey);
    if(!options){
@@ -138,10 +161,17 @@ const TravelGA=(()=>{
   // Effective free time: overlap with 09:00—20:00, bounded by hotel arrival and next hotel departure.
   for(let i=0;i<stays.length;i++){
    const st=stays[i],leave=Date.parse(legs[i+1].leave.replace(' ','T')+'Z');let hours=0;
+   if(world.city(st.name))st.playWindows=[];
    for(let d=stamp(date(st.arrival),0);d<=leave;d+=DAY){
     const firstDay=stamp(date(st.arrival),0);
-    const restEnd=d>firstDay?Math.max(d-DAY+23*H, d===firstDay+DAY?Math.max(st.arrival,firstDay+15*H):0)+c.rest*H:st.arrival;
+    const sleep=Math.max(d-H,d===firstDay+DAY?Math.max(st.arrival,firstDay+15*H):0);
+    const restEnd=d>firstDay?afterHours(st.name,sleep,c.rest):st.arrival;
+    if(!Number.isFinite(restEnd))return fail(st.name+'：休息时间落在当地时钟切换时段，请调整时间。');
     const start=Math.max(st.arrival,d+9*H,restEnd), end=Math.min(leave,d+20*H);
+    if(st.playWindows){
+     const hi=Math.floor(end/60000)*60000,lo=Math.min(Math.ceil(start/60000)*60000,hi);
+     st.playWindows.push({date:date(d),start:clock(lo).slice(11),end:clock(hi).slice(11)});
+    }
     hours+=Math.max(0,end-start)/H;
    }
    st.play=hours;st.checkIn=date(st.arrival);st.checkOut=date(leave);playTotal+=hours;

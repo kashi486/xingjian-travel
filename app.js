@@ -8,14 +8,57 @@ function freshDemo(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia
 snapshot=freshDemo();
 function collect(){for(const input of document.querySelectorAll('[data-city]')){const st=stations.find(x=>x.id===input.dataset.city);if(st)st[input.dataset.field]=['name','arrivalDate','departureDate'].includes(input.dataset.field)?input.value:input.value===''?NaN:Number(input.value);}}
 function cityLocked(id){if(snapshot.automatic)return false;return snapshot.mode==='imported'&&(!snapshot.manual||snapshot.flights.some(f=>f.from===id||f.to===id)||(snapshot.hotelStays||[]).some(h=>h.city===id)||(snapshot.activities||[]).some(a=>a.city===id));}
+const worldCount=Object.values(TravelWorld.cities);
+$('worldCount').textContent=`境外可选 ${Object.keys(TravelRegions.overseas).length} 个国家和地区、${worldCount.length.toLocaleString('zh-CN')} 座城市，其中 ${worldCount.filter(c=>!c.manualOnly).length.toLocaleString('zh-CN')} 座已接入携程查询。`;
+const countryNames=Object.keys(TravelRegions.overseas).sort(new Intl.Collator('zh-CN').compare);
 function regionFields(c,home=false){
  const found=TravelRegions.find(c.name),province=found?.province||c.province||'',name=found?.city||c.name||'',locked=cityLocked(c.id);
- const optionsFor=list=>Object.keys(list).map(p=>`<option value="${esc(p)}" ${p===province?'selected':''}>${esc(p)}</option>`).join('');
- const provinces='<optgroup label="境外">'+optionsFor(TravelRegions.overseas)+'</optgroup><optgroup label="中国大陆">'+optionsFor(TravelRegions.data)+'</optgroup>';
- const names=TravelRegions.cities(province);let cities=names.map(n=>`<option value="${esc(locked&&n===name?c.name:n)}" ${n===name?'selected':''}>${esc(n)}</option>`).join('');
+ const optionsFor=list=>list.map(p=>`<option value="${esc(p)}" ${p===province?'selected':''}>${esc(p)}</option>`).join('');
+ const provinces='<optgroup label="境外国家 / 地区">'+optionsFor(countryNames)+'</optgroup><optgroup label="中国大陆">'+optionsFor(Object.keys(TravelRegions.data))+'</optgroup>';
+ const names=TravelRegions.cities(province);let cities=names.map(n=>`<option value="${esc(locked&&n===name?c.name:n)}" ${n===name?'selected':''}>${esc(n)}${TravelWorld.city(n)?.manualOnly?' · 手动报价':''}</option>`).join('');
  if(name&&!names.includes(name))cities+=`<option value="${esc(name)}" selected>${esc(name)}（快照城市）</option>`;
- return `<label>省份 / 国家<select ${home?'id="homeProvince"':`data-region="${esc(c.id)}"`} ${locked?'disabled data-locked="true"':''}><option value="">请选择省份或国家</option>${provinces}</select></label><label>城市<select ${home?'id="homeCity"':`data-city="${esc(c.id)}" data-field="name"`} ${locked?'disabled data-locked="true"':''}><option value="" ${!name?'selected':''}>请选择城市</option>${cities}</select></label>`;
+ const search=locked?'':`<div class="city-finder"><input type="search" autocomplete="off" placeholder="搜城市、国家或三字码，如 首尔 / SEL" aria-label="${home?'出发地':esc(c.name||'目的地')}城市搜索" data-find-city><div class="city-matches" hidden></div></div>`;
+ return `${search}<label>省份 / 国家及地区<select ${home?'id="homeProvince"':`data-region="${esc(c.id)}"`} ${locked?'disabled data-locked="true"':''}><option value="">请选择省份或国家</option>${provinces}</select></label><label>城市<select ${home?'id="homeCity"':`data-city="${esc(c.id)}" data-field="name"`} ${locked?'disabled data-locked="true"':''}><option value="" ${!name?'selected':''}>请选择城市</option>${cities}</select></label>`;
 }
+// Keep the original selects as the single source of truth for the map and quote panels.
+const regionRoot=document.querySelector('aside');
+regionRoot.addEventListener('input',e=>{
+ if(!e.target.matches('[data-find-city]'))return;
+ const field=e.target,box=field.nextElementSibling,items=TravelRegions.search(field.value);
+ box.hidden=!field.value.trim();
+ box.innerHTML=items.map(({city,province})=>{
+  const info=TravelWorld.city(city);
+  const code=info?.manualOnly?'手动报价':(info?.code||'').toUpperCase();
+  return `<button type="button" data-found-city="${esc(city)}"><span>${esc(city)}</span><small>${esc(province)} ${esc(code)}</small></button>`;
+ }).join('')||'<p>没有匹配城市，请换用中文、英文名或城市三字码。</p>';
+});
+regionRoot.addEventListener('keydown',e=>{
+ const parent=e.target.closest('.city-finder');if(!parent)return;
+ const input=parent.firstElementChild,box=input.nextElementSibling;
+ const options=[...box.querySelectorAll('button')];
+ if(e.key==='Escape'){box.hidden=true;input.focus()}
+ if(e.key==='Enter'&&e.target===input&&!box.hidden){e.preventDefault();options[0]?.click()}
+ if(['ArrowDown','ArrowUp'].includes(e.key)&&options.length){
+  e.preventDefault();box.hidden=false;
+  const i=options.indexOf(e.target)+(e.key==='ArrowDown'?1:-1);
+  (i<0?input:options[Math.min(i,options.length-1)]).focus();
+ }
+});
+document.addEventListener('click',e=>{
+ for(const box of document.querySelectorAll('.city-matches:not([hidden])'))if(!box.parentElement.contains(e.target))box.hidden=true;
+});
+regionRoot.addEventListener('click',e=>{
+ const match=e.target.closest('[data-found-city]');if(!match||busy||extBusy)return;
+ const {city,province}=TravelRegions.find(match.dataset.foundCity),holder=match.closest('.two');
+ const id=holder.querySelector('[data-region]')?.dataset.region;
+ const index=stations.findIndex(s=>s.id===id);
+ const getSelect=()=>index===-1?$('homeCity'):document.querySelectorAll('[data-field="name"]')[index];
+ collect();
+ if(index===-1){$('homeName').value=city;homeRegion(province);worldHint()}
+ else {Object.assign(stations[index],{name:city,province});rules()}
+ getSelect().dispatchEvent(new Event('change',{bubbles:true}));
+ getSelect()?.focus({preventScroll:true});
+});
 function homeRegion(province=''){$('homeRegion').innerHTML=regionFields({id:$('home').value,name:$('homeName').value,province},true);}
 function isInternational(){
  return !!TravelWorld.city($('homeName').value)||TravelWorld.international(stations);
@@ -23,36 +66,51 @@ function isInternational(){
 function worldHint(){
  const abroad=isInternational(),hint=$('worldHint');
  hint.hidden=!abroad;
- if(abroad)hint.textContent='日本比北京快 1 小时。起降、住宿和景点开放时间按当地时间显示，航程按时差换算。预算与报价均为人民币，住宿税可能另付。';
+ if(abroad){
+  const itinerary=[{name:$('homeName').value,arrivalDate:$('start').value},...stations].filter(s=>s.name);
+  const manual=itinerary.filter(s=>TravelWorld.city(s.name)?.manualOnly);
+  const times=itinerary.map(s=>{
+   const ms=Date.parse(s.arrivalDate+'T12:00:00Z');
+   const offset=TravelWorld.offset(s.name,Number.isFinite(ms)?ms:Date.now());
+   const m=Math.abs(offset);
+   return `${s.name} UTC${offset<0?'−':'+'}${Math.floor(m/60)}${m%60?':'+String(m%60).padStart(2,'0'):''}`;
+  });
+  hint.textContent=times.join(' → ')+'。按当地日期填写起降和住宿。境外首程以“最早出发”日查票，过夜航班请把到达日设为当地落地日。预算和报价均为人民币。'+
+   (manual.length?manual.map(s=>s.name).join('、')+' 需要手动录入实际机票和酒店报价。':'');
+ }
  if(snapshot.mode==='demo'){
-  $('modeBadge').textContent=abroad?'日本行程 · 等待实际报价':'合成数据演示';
+  $('modeBadge').textContent=abroad?'境外行程 · 等待实际报价':'合成数据演示';
   $('source').textContent=abroad?'未使用示例价格。请在第 3 步查询机酒或录入实际报价。':'来源：'+snapshot.source+' ｜采集时间：'+snapshot.capturedAt+' ｜币种：'+snapshot.currency;
  }
  if(abroad&&snapshot.mode==='demo'&&window.showSourceTab&&$('pane-demo')?.hidden===false)window.showSourceTab('ext');
 }
-function startJapan(){
+function startJapan(){startPreset('北京','东京','大阪','日本双城')}
+function startWorld(){startPreset('上海','首尔','东京','跨国行程')}
+function startPreset(home,first,second,title){
  if(busy||extBusy||autoQuoteGate?.state==='paused')return;
  if((snapshot.mode!=='demo'||$('visitRows').children.length)&&
-    !confirm('将重新填写北京、东京和大阪的日期与城市，并清空当前选点。已保存的报价仍可恢复。继续吗？'))return;
- const today=TravelWorld.localStamp('北京').toISOString().slice(0,10);
+    !confirm(`将填入 ${home} → ${first} → ${second} → ${home}，并清空当前选点。已保存的报价仍可恢复。继续吗？`))return;
+ const today=TravelWorld.localStamp(home).toISOString().slice(0,10);
  const start=$('start').value>today?$('start').value:addDays(today,30);
- const cities=TravelWorld.markCities([{id:'HOME',name:'北京',x:12,y:16},{id:'A',name:'东京',x:83,y:51},{id:'B',name:'大阪',x:66,y:70}]);
+ const cities=TravelWorld.markCities([{id:'HOME',name:home,x:12,y:16},{id:'A',name:first,x:58,y:33},{id:'B',name:second,x:83,y:20}]);
  $('start').value=start;$('end').value=addDays(start,6);
  $('includeFlex').checked=false;$('priceSource').value='auto';
  Picker.reset();savedAutomaticPricing=null;
- snapshot={schema:1,mode:'imported',manual:true,source:'日本双城 · 等待实际报价',currency:'CNY',timezone:'city-local',capturedAt:new Date().toISOString(),cities,flights:[],hotels:[],hotelStays:[],activities:[]};
+ snapshot={schema:1,mode:'imported',manual:true,source:title+' · 等待实际报价',currency:'CNY',timezone:'city-local',capturedAt:new Date().toISOString(),cities,flights:[],hotels:[],hotelStays:[],activities:[]};
  setup();
  stations.forEach((t,i)=>{t.arrivalDate=addDays(start,i*3);t.departureDate=addDays(start,(i+1)*3);t.flex=0});
- rules();invalidate();quoteOptions();$('qTo').value='A';$('modeBadge').textContent='日本双城 · 等待实际报价';
+ rules();invalidate();quoteOptions();$('qTo').value='A';$('modeBadge').textContent=title+' · 等待实际报价';
  $('extStatus').textContent='已列出三段机票和两站住宿，确认日期后点击查询。';
- $('status').textContent='日本双城路线已填入。请先选景点，再查询机票和酒店。';
+ $('status').textContent=title+'路线已填入。请先选景点，再查询机票和酒店。';
  $('qMessage').textContent='使用人民币含税总额，起飞与到达时刻分别按两地当地时间填写。';
  window.showSourceTab('ext');
 }
 $('japanRoute').onclick=startJapan;
+$('worldRoute').onclick=startWorld;
+$('start').addEventListener('change',worldHint);
 function localFlightText(leg){
  if(!leg.departureZone)return esc(leg.departure)+' 起飞 · '+esc(leg.arrival)+' 落地';
- const zone=z=>z==='Asia/Tokyo'?'日本时间':'北京时间';
+ const zone=z=>z==='Asia/Tokyo'?'日本时间':z==='Asia/Shanghai'?'北京时间':esc(z)+' 当地时间';
  const info=leg.provenance?.evidence;
  const airports=info?.originAirport&&info?.destinationAirport?esc(info.originAirport)+' → '+esc(info.destinationAirport)+'<br>':'';
  return airports+esc(leg.departure)+' '+zone(leg.departureZone)+' 起飞<br>'+esc(leg.arrival)+' '+zone(leg.arrivalZone)+' 落地 · 航程 '+spanText(leg.flightMinutes);
@@ -164,11 +222,22 @@ function tripProblem(){
  for(const [i,s] of stations.entries()){
   if(!s.arrivalDate||!s.departureDate){mark(!s.arrivalDate&&field(s,'arrivalDate'),!s.departureDate&&field(s,'departureDate'));return `${label(s,i)}还没填到达或离开日期。`;}
   if(s.departureDate<=s.arrivalDate){mark(field(s,'departureDate'));return `${label(s,i)}的离开日期要晚于到达日期，至少住一晚。`;}
-  if(s.arrivalDate<start){mark(field(s,'arrivalDate'),$('start'));return `${label(s,i)}的到达日期 ${s.arrivalDate} 早于“最早出发” ${start}。请把“最早出发”提前，或推迟这一站。`;}
-  if(s.departureDate>end){mark(field(s,'departureDate'),$('end'));return `${label(s,i)}的离开日期 ${s.departureDate} 晚于“最晚回家” ${end}。请把“最晚回家”改到 ${s.departureDate} 或更晚，或把这一站提前。`;}
+  const incoming=TravelWorld.city(s.name)||TravelWorld.city(i?stations[i-1].name:home);
+  const outgoing=TravelWorld.city(s.name)||TravelWorld.city(stations[i+1]?.name||home);
+  if(!incoming&&s.arrivalDate<start){mark(field(s,'arrivalDate'),$('start'));return `${label(s,i)}的到达日期 ${s.arrivalDate} 早于“最早出发” ${start}。请把“最早出发”提前，或推迟这一站。`;}
+  if(s.departureDate>(outgoing?addDays(end,1):end)){mark(field(s,'departureDate'),$('end'));return `${label(s,i)}的离开日期 ${s.departureDate} 晚于“最晚回家” ${end}。请把“最晚回家”改到 ${s.departureDate} 或更晚，或把这一站提前。`;}
  }
  // 各站需要首尾相连：出发当天到第一站，上一站离开当天到下一站（可推迟天数内允许错开）。
- if($('routeMode').value!=='free'){
+ if($('routeMode').value!=='free'&&isInternational()){
+  for(const [i,s] of stations.entries()){
+   const from=i?stations[i-1].name:home,dep=i?stations[i-1].departureDate:start;
+   const gap=daysBetween(dep,s.arrivalDate);
+   const foreign=TravelWorld.city(s.name)||TravelWorld.city(from);
+   if(foreign?(gap< -1||gap>2):(i?gap!==0:gap<0||gap>s.flex)){
+    mark(field(s,'arrivalDate'));return `${from} → ${s.name} 的日期未衔接。${foreign?'请按出发地和目的地的当地日期填写，落地日允许前一天至后两天。':'国内航段需要当天抵达。'}`;
+   }
+  }
+ }else if($('routeMode').value!=='free'){
  const order=stations.map((s,i)=>({s,i})).sort((a,b)=>a.s.arrivalDate.localeCompare(b.s.arrivalDate));
  const maxFlex=Math.max(0,...stations.map(s=>s.flex));
  const first=order[0];
@@ -206,7 +275,7 @@ result.pricing=pricing;result.elapsedMs=performance.now()-start;$('progress').va
 function invalidateResult(){result=null;window.dispatchEvent(new Event('travel-plan-cleared'));$('viewResult').hidden=true;$('plans').replaceChildren();$('timeline').className='empty';$('timeline').textContent='没有可展示的可行行程。';for(const id of ['cost','transport','budgetPressure','commute','play','fatigue'])$(id).textContent='—';drawMap();drawCharts();}
 $('home').onchange=()=>{const home=snapshot.cities.find(c=>c.id===$('home').value);$('homeName').value=home.name;homeRegion();stations=snapshot.cities.filter(c=>c.id!==home.id).slice(0,2).map((c,i)=>station(c.id,c.name,i));rules();invalidate();};
 $('addCity').onclick=()=>{if(busy)return;collect();if(!$('start').value||stations.some(s=>!s.arrivalDate||!s.departureDate)){ $('status').textContent='请先补齐现有日期，再添加城市。';return;}if(stations.length>=8)return;let c;
- if(snapshot.mode==='imported'&&!snapshot.manual){const available=snapshot.cities.filter(c=>c.id!==$('home').value&&!stations.some(s=>s.id===c.id));if(!available.length){$('status').textContent='快照中没有其他城市，请先导入包含新城市报价的数据。';return;}c=available[0];}
+ if(snapshot.mode==='imported'&&!snapshot.manual&&!snapshot.automatic){const available=snapshot.cities.filter(c=>c.id!==$('home').value&&!stations.some(s=>s.id===c.id));if(!available.length){$('status').textContent='快照中没有其他城市，请先导入包含新城市报价的数据。';return;}c=available[0];}
  else{let id;do{id='NEW'+nextCity++;}while(snapshot.cities.some(c=>c.id===id)||stations.some(c=>c.id===id));c={id,name:''};}
  const st=station(c.id,c.name,stations.length);if(stations.length){st.arrivalDate=stations.at(-1).departureDate;st.departureDate=addDays(st.arrivalDate,2);}stations.push(st);const extended=$('end').value&&st.departureDate>$('end').value;if(extended)$('end').value=st.departureDate;rules();invalidate();
  if(extended)$('end').dispatchEvent(new Event('change',{bubbles:true}));
@@ -229,7 +298,7 @@ $('cityRules').addEventListener('change',e=>{
  if(e.target.dataset.region){collect();const st=stations.find(s=>s.id===e.target.dataset.region);st.province=e.target.value;st.name='';rules();}
  else if(['arrivalDate','departureDate','name'].includes(e.target.dataset.field)){collect();rules();}
 });
-document.querySelector('aside').addEventListener('change',()=>{if(!busy){invalidate();$('status').textContent='设置已更新，请重新搜索。';}});
+document.querySelector('aside').addEventListener('change',e=>{if(!busy&&!e.target.matches('[data-find-city]')){invalidate();$('status').textContent='设置已更新，请重新搜索。';}});
 $('plans').onclick=e=>{const b=e.target.closest('[data-plan]');if(b)choose(Number(b.dataset.plan));};
 $('animate').onclick=()=>{cancelAnimationFrame(animation);const begin=performance.now(),segments=result.plans[selected].g.route.length+1;function tick(t){const p=Math.min((t-begin)/1500,segments-.00001);drawMap(p);if(p<segments-.00001)animation=requestAnimationFrame(tick);}animation=requestAnimationFrame(tick);};
 $('demo').onclick=()=>{Picker.reset();if(snapshot.fixture)$('budget').value=14000;snapshot=freshDemo();setup();$('status').textContent='已恢复合成演示数据。';};$('exportData').onclick=()=>download('travel-snapshot-template.json',snapshot);
