@@ -207,7 +207,8 @@ function reportPrices(context,state,source='',pricing=null,message='') {
     description.textContent='本次费用依据：'+pricing.source+' ｜采集时间：'+pricing.capturedAt+
       (used?' ｜航班按单人展示价，酒店按单间整段总价或每晚价乘以晚数估算，税费以记录为准。':'');
   }
-  summary.textContent=sent ? '本次计算使用：'+sourceNames[source]+' · '+pricing.source+' · 航班 '+pricing.flights.length+
+  const sourceLabel=source==='compare'?pricing?.source:sourceNames[source]+' · '+pricing?.source;
+  summary.textContent=sent ? '本次计算使用：'+sourceLabel+' · 航班 '+pricing.flights.length+
     ' 条、整段住宿 '+(pricing.hotelStays||[]).length+' 条、逐晚住宿 '+pricing.hotels.length+' 条。当地费用按各站填写的预计当地支出计算。' :
     state==='blocked'?'':'尚未计算。';
   const report=context?.report;
