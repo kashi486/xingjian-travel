@@ -78,7 +78,13 @@ const TravelGA=(()=>{
   const lookup=Object.fromEntries(s.cities.map(x=>[x.id,x]));
   let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
   const legs=[],stays=[],reasons=[];let lodging=0,air=0,expectedLocalSpend=0,maxBudgetUtilization=0;
-  let welcomeOfferUsed=false;
+  const welcomeOffers=new Set();
+  function checkOffer(p){
+   if(!p?.accountDiscounts?.includes('新人首单价'))return;
+   const key=p.provider||'携程';
+   if(welcomeOffers.has(key))reasons.push('同一次行程不能重复使用新人首单价，请核对不含首单优惠的总额或更换产品。');
+   welcomeOffers.add(key);
+  }
   function fail(message){return {feasible:false,reasons:[...reasons,message],violation:100+reasons.length,legs,stays,cost,transport};}
   for(let leg=0;leg<=g.route.length;leg++){
    const target=leg<g.route.length?g.route[leg]:c.home;
@@ -108,6 +114,7 @@ const TravelGA=(()=>{
    if(!candidates.length)return fail(`${lookup[current].name}→${lookup[target].name} ${departDate}：无符合离店、中转及到达时间限制的航班`);
    const f=candidates[g.flight[leg]%candidates.length];
    const {leave,reach}=f;
+   checkOffer(f.provenance);
    const flightMinutes=world.flightMinutes(fromName,toName,f.dep,f.arr);
    const doorHours=abroad?flightMinutes/60+2*c.ground+c.buffer:(reach-leave)/H;
    const localTimes=abroad?{
@@ -140,10 +147,7 @@ const TravelGA=(()=>{
    if(!options.length)return fail(`${lookup[target].name}：没有覆盖全部住宿夜晚的同一家酒店报价`);
    const hotel=options[g.hotel[target]%options.length];
    const local=rule.expectedLocalSpend===undefined?legacyLocalSpend(s,target):rule.expectedLocalSpend;
-   if(hotel.provenance?.accountDiscounts?.includes('新人首单价')){
-    if(welcomeOfferUsed)reasons.push('同一次行程不能重复使用新人首单价，请核对不含首单优惠的总额或更换酒店。');
-    welcomeOfferUsed=true;
-   }
+   checkOffer(hotel.provenance);
    const stationCost=moneySum(f.price,hotel.price,local);
    const budgetUtilization=rule.budget===undefined?null:stationCost/rule.budget;
    lodging=moneySum(lodging,hotel.price);

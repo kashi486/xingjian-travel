@@ -1,5 +1,5 @@
 'use strict';
-const extPanel=document.createElement('section');extPanel.className='card extension-panel';extPanel.innerHTML=`<div class="title"><h2>采集页面价格并检查数据</h2><span>机酒报价与截图识别</span></div><p class="hint">完整报价返回后自动导入 GA，无需逐条录入。按卡片顺序查询所列日期：境外首程查最早出发日，国内首程查首站到达日，城际段为上一站离开日，返程为末站离开日；酒店使用该站入住与退房日期。勾选下方选项可按最短推迟上限与假期余量追加整组日期。只查填写的城市顺序。本版自动导入按1成人、无儿童、1间房核对口径。每段按出门、机场往返和最晚到店时间筛选，每段最多采集 3 条直飞航班，每站最多采纳 3 家酒店。仅比较有实际报价的候选。</p><label class="check"><input id="includeFlex" type="checkbox">同时查询可推迟日期（每批最多24项，需补齐所选各日的报价）</label><div class="actions"><a class="filebutton" href="xingjian-extension.zip" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip" download>下载本机识别服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div><div id="extPlan" aria-live="polite"></div><div class="actions"><button id="extQuery">查询并读取页面价格</button><button id="extResume" disabled>登录或验证完成，继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div><div id="extReadback" aria-live="polite"></div><p id="extStatus" class="hint" role="status" aria-live="polite">先安装扩展并在同一浏览器登录携程。查询会自动展开候选产品并读取预订前费用摘要。国内机票核对套餐、机建和燃油税，境外机票核对展开的含税套餐。酒店核对逐晚费用、优惠及全程总额。完整报价须核对税费与资格。自动选择优先使用完整含税价，酒店只有结算参考价时使用已对账的整段在线支付额估算，优惠资格及最终税费仍需核对。不会提交订单。完整数据不足时会列出缺项，不使用演示价格补齐。</p><p class="hint">扩展 0.10.0 支持多国行程、跨日航班和人民币含税机票套餐。境外酒店按独立客房整段在线支付金额估算，排除宿舍床位、胶囊房和限定人群房型。住宿税、优惠资格和行李需另核。扩展会读取酒店地图位置，整批查价后自动关闭本次打开的携程页面。手动打开的页面会保留，可用查询页链接逐项核对。字段校验不代表库存、价格和行李规则已由供应商确认，各站预计当地支出取自城市卡片。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录来源与范围</a></p>`;
+const extPanel=document.createElement('section');extPanel.className='card extension-panel';extPanel.innerHTML=`<div class="title"><h2>采集页面价格并检查数据</h2><span>机酒报价与截图识别</span></div><p class="hint">完整报价返回后自动导入 GA，无需逐条录入。按卡片顺序查询所列日期：境外首程查最早出发日，国内首程查首站到达日，城际段为上一站离开日，返程为末站离开日；酒店使用该站入住与退房日期。勾选下方选项可按最短推迟上限与假期余量追加整组日期。只查填写的城市顺序。本版自动导入按1成人、无儿童、1间房核对口径。每段按出门、机场往返和最晚到店时间筛选，每段最多采集 3 条直飞航班，每站最多采纳 3 家酒店。仅比较有实际报价的候选。</p><label class="check"><input id="includeFlex" type="checkbox">同时查询可推迟日期（每批最多24项，需补齐所选各日的报价）</label><div class="actions"><a class="filebutton" href="xingjian-extension.zip" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip" download>下载本机识别服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div><div id="extPlan" aria-live="polite"></div><div class="actions"><button id="extQuery">查询并读取页面价格</button><button id="extResume" disabled>登录或验证完成，继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div><div id="extReadback" aria-live="polite"></div><p id="extStatus" class="hint" role="status" aria-live="polite">先安装扩展并在同一浏览器登录携程。查询会自动展开候选产品并读取预订前费用摘要。国内机票核对套餐、机建和燃油税，境外机票核对展开的含税套餐。酒店核对逐晚费用、优惠及全程总额。完整报价须核对税费与资格。自动选择优先使用完整含税价，酒店只有结算参考价时使用已对账的整段在线支付额估算，优惠资格及最终税费仍需核对。不会提交订单。完整数据不足时会列出缺项，不使用演示价格补齐。</p><p class="hint">扩展 0.11.0 支持多国行程、跨日航班和人民币含税机票套餐。境外酒店按独立客房整段在线支付金额估算，排除宿舍床位、胶囊房和限定人群房型。住宿税、优惠资格和行李需另核。扩展会读取酒店地图位置，整批查价后自动关闭本次打开的携程页面。手动打开的页面会保留，可用查询页链接逐项核对。字段校验不代表库存、价格和行李规则已由供应商确认，各站预计当地支出取自城市卡片。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录来源与范围</a></p>`;
 document.querySelector('.results .notice').after(extPanel);
 let extObservations=[],extBusy=false,autoQuoteGate=null;const extPending=new Map();
 function showReadback(results){
@@ -43,6 +43,7 @@ async function extResult(r,context=autoQuoteGate){
  if(typeof rememberPricing==='function')rememberPricing(snapshot);
  homeRegion();rules();invalidate();quoteOptions();manualBadge();$('run').disabled=false;
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
+ window.dispatchEvent(new Event('travel-quote-updated'));
  const counts=`已导入 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`;
  if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
   if($('priceSource').value==='auto' && !TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).length){
@@ -61,7 +62,7 @@ window.addEventListener('travel-plan-selected',()=>{
 });
 async function runCollectedQuotes(counts,saveWarning=''){
  const choice=$('priceSource').value;
- if(choice==='snapshot'){
+ if(choice==='snapshot'||choice==='compare'){
   $('extStatus').textContent=counts+' 自动报价已就绪，请选择本次价格来源并点击生成。'+saveWarning;return;
  }
  $('extStatus').textContent=counts+' 正在自动计算行程…'+saveWarning;
@@ -134,7 +135,7 @@ for(const target of [$('addCity'),$('cityRules'),$('demo'),$('qRestore')])target
 const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.10.0',latest:'0.10.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.11.0',latest:'0.11.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);

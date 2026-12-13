@@ -3,7 +3,7 @@
 (() => {
   const byId = id => document.getElementById(id);
   const setup = document.querySelector('aside');
-  const panes = { demo: byId('pane-demo'), manual: byId('pane-manual'), ext: byId('pane-ext') };
+  const panes = { compare: byId('pane-compare'), demo: byId('pane-demo'), manual: byId('pane-manual'), ext: byId('pane-ext') };
   const tabs = [...document.querySelectorAll('[data-tab]')];
 
   // 1. 把各脚本注入的面板放进对应的标签页。

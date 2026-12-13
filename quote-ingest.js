@@ -167,6 +167,16 @@ function referenceRows(t,snapshot){
 function missingReferenceTasks(tasks,snapshot){
  return missingTasks(tasks,snapshot).filter(t=>!referenceRows(t,snapshot).length);
 }
+function referenceStays(t,snapshot){
+ const rows=referenceRows(t,snapshot),stays=[];
+  for(const row of rows){
+   const {hotel,name,roomType,checkIn,checkOut,totalPrice,city,capturedAt,accountDiscounts,referenceTax}=row;
+   stays.push({...hotelGeo({...row,crs:'WGS84'},t),locationSource:row.locationSource,hotel,name,roomType,checkIn,checkOut,totalPrice,city,provenance:{provider:'携程',estimated:true,
+    verification:'reconciled_checkout_estimate',priceUnit:'stay_total',tax:referenceTax,capturedAt,
+    ...(row.localTaxPending?{localTaxPending:true}:{}),accountDiscounts,sourceUrl:t.url,basis:'单间整段在线支付金额，优惠资格与最终成交价待核对'}});
+  }
+ return stays;
+}
 function checkoutReference(tasks,snapshot){
  if(!snapshot?.automatic || !tasks?.length)throw Error('请先查询本次行程的携程报价。');
  const missing=missingTasks(tasks,snapshot),stays=[...snapshot.hotelStays];
@@ -174,14 +184,9 @@ function checkoutReference(tasks,snapshot){
  for(const t of missing){
   const rows=referenceRows(t,snapshot);
   if(!rows.length)throw Error(label(t)+' 缺少可用于参考的结算报价，请重新采集。');
-  for(const row of rows){
-   const {hotel,name,roomType,checkIn,checkOut,totalPrice,city,capturedAt,accountDiscounts,referenceTax}=row;
-   stays.push({...hotelGeo({...row,crs:'WGS84'},t),locationSource:row.locationSource,hotel,name,roomType,checkIn,checkOut,totalPrice,city,provenance:{provider:'携程',estimated:true,
-    verification:'reconciled_checkout_estimate',priceUnit:'stay_total',tax:referenceTax,capturedAt,
-    ...(row.localTaxPending?{localTaxPending:true}:{}),accountDiscounts,sourceUrl:t.url,basis:'单间整段在线支付金额，优惠资格与最终成交价待核对'}});
-  }
+  stays.push(...referenceStays(t,snapshot));
  }
  return {...snapshot,estimated:true,checkoutReference:true,source:'携程机票及整段酒店结算参考价',hotelStays:stays};
 }
-const api={ingest,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+const api={ingest,referenceStays,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);

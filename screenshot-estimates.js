@@ -197,7 +197,7 @@ function priceAvailability(context) {
 function reportPrices(context,state,source='',pricing=null,message='') {
   const panel=document.getElementById('quoteAudit'),summary=document.getElementById('gaSourceStatus');
   if (!panel || !summary) return;
-  const sourceNames={checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
+  const sourceNames={compare:'多平台比价',checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
   const sent=state==='submitted', used=sent && source==='estimate';
   if (sent) {
     const badge=$('modeBadge'),description=$('source');
@@ -228,6 +228,11 @@ function reportPrices(context,state,source='',pricing=null,message='') {
 }
 function preparePricingRun(context) {
   const choice=$('priceSource').value;
+  if(choice==='compare'){
+    const pricing=window.comparePricing();
+    TravelGA.validate(pricing);
+    return {pricing,source:'compare'};
+  }
   const {base,automatic,report}=context;
   const availability=priceAvailability(context);
   let source=choice;
