@@ -91,7 +91,7 @@ async function search(task) {
   const {type,fromName,toName,date,cityName,checkIn,checkOut}=task;
   const query=type==='flight'?{type,fromName,toName,date}:{type,cityName,checkIn,checkOut};
   const companion=createVisionExtractor();
-  if(!companion.paired)throw Error('请在扩展中配对本机服务。飞猪查询无需登录 ChatGPT。');
+  if(!companion.paired&&!companion.flyaiPaired)throw Error('请在扩展中配对本机服务。飞猪查询无需登录 ChatGPT。');
   try {return parse(task,await companion.request('/flyai',query));}
   catch(e) {
     if(e.message==='操作不存在。')throw Error('请更新本机伴生服务并安装飞猪查询。');
