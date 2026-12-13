@@ -19,7 +19,7 @@ box.innerHTML=`<div class="cmp-head"><h3>选择参与比价的平台</h3><span>1
 <section id="cmpEditor" hidden></section>
 <div class="cmp-head"><span id="cmpCount"></span><button type="button" class="primary" id="cmpRun">用已选报价生成行程 →</button></div>
 <details class="help"><summary>哪些价格可以一起比较？</summary>
-<p>扩展从携程读取机酒报价。飞猪使用 Mac 本机服务和官方工具，去哪儿机票只读取当前授权的结果页。去哪儿酒店、Booking.com 和 Agoda 需在官网或 App 核价后填入。每次查询只向对应平台发送所需的城市与日期，平台可能要求登录。</p>
+<p>扩展从携程读取机酒报价。飞猪使用 Mac 本机服务和官方工具。去哪儿请通过 App 查价，Booking.com 和 Agoda 可打开官网核对。录入时可以粘贴商品信息，含税总价和预订条件需手动填写。</p>
 <p>机票按单人直飞含税总价，酒店按一间独立客房全部晚数含税总价。请核对航班、分店、舱位、行李、餐食及退改条件。不同产品按预算比较，不能据此判断同款差价。仅展示的价格不参与优化，勾选参考价时会单列估算。建议预订前重新查价。</p>
 <p>手动核价记录按城市和日期保存在此浏览器，超过 24 小时不再参与计算。可以逐条删除。扩展展示价仅存于当前页面。可从“浏览器扩展”下载个人版扩展及 Mac 本机服务，或导入飞猪官方查询工具的单次 JSON 结果。</p>
 <label>导入当前所选航段或住宿的飞猪结果<input type="file" accept=".json" id="cmpFile"></label></details>`;
@@ -92,12 +92,12 @@ function draft(d,t,p,i){
 }
 function card({task:t,offers},p){
  const link=extraLink(p,t),rows=offers.filter(o=>o.provider===p),batch=drafts.get(sourceKey(t,p));
- const can=!!t.url&&(p==='fliggy'||p==='qunar'&&t.type==='flight');
+ const can=!!t.url&&p==='fliggy';
  const mode=p==='ctrip'&&t.url?'扩展全程查价':can?'扩展查候选':'手动核价';
  return `<article class="cmp-card"><div class="cmp-head"><h4>${M.names[p]}</h4><small>${mode}</small>
- <div class="cmp-tools">${link.url?jump(link.url,link.prefilled?'打开查询':'官网'):''}
+ <div class="cmp-tools">${link.url?jump(link.url,p==='qunar'?'下载 App':link.prefilled?'打开查询':'官网'):''}
  ${can?`<button type="button" data-query="${p}">查${M.names[p]}</button>`:''}
- <button type="button" data-add="${p}">录入总价</button></div></div>
+ <button type="button" data-add="${p}">${can||p==='ctrip'?'录入总价':'粘贴或录入报价'}</button></div></div>
  ${!link.prefilled?`<small>${esc(link.note)}</small>`:''}
  ${rows.map(o=>record(o,t)).join('')}
  ${batch?`<p>${esc(batch.message)} · ${esc(batch.time)}</p>${batch.items.map((d,i)=>draft(d,t,p,i)).join('')}`:''}</article>`;
@@ -116,10 +116,8 @@ function parallel(t,offers){
   row.get(p).add(fmt(price)+' '+state);
  }
  for(const o of offers)if(!o.expired)note(o.provider,o.row,o.price,(o.reference?'参考价':'已核总价')+(flight?'':' · '+o.row.roomType));
- for(const p of ['fliggy','qunar']){
-  const batch=drafts.get(sourceKey(t,p));
-  for(const d of batch?.items||[])note(p,d,d.price,d.basis==='night'?'起/晚':'展示价');
- }
+ const batch=drafts.get(sourceKey(t,'fliggy'));
+ for(const d of batch?.items||[])note('fliggy',d,d.price,d.basis==='night'?'起/晚':'展示价');
  const both=[...groups].filter(([,row])=>row.size>1);
  if(!both.length)return '';
  return '<section class="cmp-matches"><h4>'+(flight?'同一航班对照':'同名酒店对照')+'</h4>'+
@@ -149,6 +147,12 @@ function edit(p,i){
  area.hidden=false;
  area.innerHTML=`<h3>${M.names[p]} · ${esc(M.label(t))}</h3>
  <p>${flight?'只录入一成人直飞含税总价，时刻按起飞及抵达城市分别填写。':'只录入一间独立客房全部夜晚的实付总额，包括强制到店税费。'}${i!=null?'已带入候选信息，请以预订页为准重新核对。':''}</p>
+ ${i!=null?'':`<details class="help" id="cmpPastePanel" ${['qunar','booking','agoda'].includes(p)?'open':''}>
+ <summary>粘贴商品信息，自动填写${flight?'航班信息':'酒店和房型'}</summary>
+ <label>只粘贴单个商品，不要包含订单、证件或联系方式。
+ <textarea id="cmpPaste" rows="3" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="仅在本机识别，金额和预订条件需手动核对"></textarea></label>
+ <button type="button" id="cmpParse">识别商品信息</button>
+ <p id="cmpPasteNotice" role="status"></p></details>`}
  <form id="cmpForm">
  <div class="form two">${flight?
  input('number','航班号',d.number)+input('airline','航空公司',d.airline)+input('departure','起飞时间（当地）',d.departure?.replace(' ','T'),'datetime-local')+input('arrival','抵达时间（当地）',d.arrival?.replace(' ','T'),'datetime-local'):
@@ -160,6 +164,19 @@ function edit(p,i){
  <div class="cmp-tools"><button class="primary" type="submit">保存并参与比价</button><button type="button" id="cmpClose">取消</button></div>
  <p role="alert" id="cmpError" class="error"></p></form>`;
  $('cmpClose').onclick=closeEditor;
+ if(i==null)$('cmpParse').onclick=()=>{
+  const raw=$('cmpPaste'),tip=$('cmpPasteNotice'),fields=$('cmpForm').elements;
+  const text=raw.value.trim();
+  raw.value='';
+  if(!text){tip.textContent='请先粘贴一条商品信息。';return;}
+  const data=TravelQuotePaste.parse(t,text);
+  const keys=flight?['number','airline','departure','arrival']:['name','roomType'];
+  if(!keys.some(k=>data[k])){tip.textContent=data.warning||'未识别到可用信息，请按下方字段填写。';return;}
+  // A newly pasted product must never inherit a previously entered price or confirmation.
+  $('cmpForm').reset();
+  for(const k of keys)if(data[k])fields.namedItem(k).value=['departure','arrival'].includes(k)?data[k].replace(' ','T'):data[k];
+  tip.textContent=data.warning||'已带入可识别的部分，请核对信息并填写人民币含税总价和预订条件。';
+ };
  $('cmpForm').onsubmit=ev=>{
   ev.preventDefault();
   try{
@@ -178,7 +195,7 @@ function edit(p,i){
    save();changed();$('cmpOverview').scrollIntoView({block:'nearest'});
   }catch(e){$('cmpError').textContent=e.message;}
  };
- area.scrollIntoView({block:'nearest'});$('cmpForm').querySelector('input').focus({preventScroll:true});
+ area.scrollIntoView({block:'nearest'});($('cmpPastePanel')?.open?$('cmpPaste'):$('cmpForm').querySelector('input')).focus({preventScroll:true});
 }
 function receive(p,t,data){
  const items=Array.isArray(data?.items)?data.items.filter(it=>it&&typeof it==='object').slice(0,6):[];
@@ -191,7 +208,7 @@ async function search(provider,all=false){
  const items=(all?tasks:[tasks[selectedTask]]).map(task=>({task,provider})),sig=signature;
  try{
   const ping=await extCall('PING');
-  if(!ping.comparison)throw Error('请安装并重新加载 0.11.0 或更高版本的个人版扩展。');
+  if(!ping.comparison)throw Error('请安装并重新加载新版个人版扩展。');
   if(sig!==extSignature())throw Error('查询条件已变动。');
   const result=await extCall('COMPARE',items);
   if(result?.status!=='opened')throw Error(result?.message||'扩展未打开，请刷新后重试。');
