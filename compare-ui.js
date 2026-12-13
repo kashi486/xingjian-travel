@@ -7,22 +7,24 @@ const fmt=v=>'¥'+v.toLocaleString('zh-CN',{maximumFractionDigits:2});
 const notice=(s,error=false)=>{$('cmpStatus').textContent=s;$('cmpStatus').className=error?'message error':'message';};
 const jump=(url,text)=>`<a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(text)} ↗</a>`;
 const options=M.providers.map(p=>`<label class="check"><input type="checkbox" data-provider="${p}" checked>${M.names[p]}</label>`).join('');
-box.innerHTML=`<div class="cmp-head"><h3>选择参与比价的平台</h3><span>1 位成人 · 1 间房 · 人民币</span></div>
+box.innerHTML=`<div class="cmp-head"><h3>比价平台</h3><span>1 位成人 · 1 间房 · 人民币</span></div>
 <div class="cmp-pills">${options}</div>
 <div class="cmp-head"><label class="check"><input type="checkbox" id="cmpRefs">允许携程参考价参与计算</label>
-<small>境外套餐的行李、酒店到店税费和优惠资格需另核</small></div>
+<div>请另行核对行李、到店税费和优惠资格</div></div>
 <div class="cmp-tools"><button type="button" id="cmpCtrip">查携程全程</button><button type="button" id="cmpFly">查飞猪全程</button><button type="button" id="cmpRestore">恢复上次机酒报价</button></div>
 <p id="cmpStatus" role="status" aria-live="polite"></p>
 <div class="cmp-overview" id="cmpOverview"></div>
-<label>查看航段或住宿<select id="cmpTask"></select></label>
+<label>航段或住宿<select id="cmpTask"></select></label>
 <div id="cmpBoard"></div>
 <section id="cmpEditor" hidden></section>
 <div class="cmp-head"><span id="cmpCount"></span><button type="button" class="primary" id="cmpRun">用已选报价生成行程 →</button></div>
-<details class="help"><summary>哪些价格可以一起比较？</summary>
-<p>扩展从携程读取机酒报价。飞猪使用 Mac 本机服务和官方工具。去哪儿请通过 App 查价，Booking.com 和 Agoda 可打开官网核对。录入时可以粘贴商品信息，含税总价和预订条件需手动填写。</p>
-<p>机票按单人直飞含税总价，酒店按一间独立客房全部晚数含税总价。请核对航班、分店、舱位、行李、餐食及退改条件。不同产品按预算比较，不能据此判断同款差价。仅展示的价格不参与优化，勾选参考价时会单列估算。建议预订前重新查价。</p>
-<p>手动核价记录按城市和日期保存在此浏览器，超过 24 小时不再参与计算。可以逐条删除。扩展展示价仅存于当前页面。可从“浏览器扩展”下载个人版扩展及 Mac 本机服务，或导入飞猪官方查询工具的单次 JSON 结果。</p>
-<label>导入当前所选航段或住宿的飞猪结果<input type="file" accept=".json" id="cmpFile"></label></details>`;
+<details class="help"><summary>比价规则与报价有效期</summary>
+<p>机票按单人直飞含税价，酒店按一间独立客房全程含税价。请核对航班、分店、舱位、行李、餐食和退改条件。不同产品只能比较预算，不能计算同款差价。</p>
+<p>展示价不参与计算。勾选携程参考价后，行间会单列估算。请在预订前重新查价。</p>
+<p>手动核对的报价按城市和日期保存在本浏览器，可逐条删除，超过 24 小时不再参与计算。扩展展示价仅保留在当前页面。</p>
+<p>扩展可查携程和飞猪。飞猪需要 Mac 本机服务和官方工具。去哪儿请用 App，Booking.com 和 Agoda 请打开官网。粘贴商品信息后，仍需手填含税总价和预订条件。</p></details>
+<details class="help"><summary>导入飞猪报价</summary>
+<label>当前航段或住宿的单次查询结果（JSON）<input type="file" accept=".json" id="cmpFile"></label></details>`;
 try{
  const saved=JSON.parse(localStorage.getItem(storeKey)||'[]');
  if(Array.isArray(saved))entries=saved.filter(d=>d&&typeof d.taskKey==='string').slice(-500);
@@ -81,24 +83,24 @@ function info(row,t){
 function record(o,t){
  const p=o.row.provenance;
  return `<div class="cmp-offer ${o.use?'':'cmp-muted'}"><strong>${fmt(o.price)}</strong><div>${esc(info(o.row,t))}
- <small>${o.expired?'已过期':o.manual?'已手动核价':o.reference?'携程参考价':'含税报价'} · ${esc(p.basis)}${p.accountDiscounts?.length?' · '+esc(p.accountDiscounts.join('、')):''} · ${esc(new Date(p.capturedAt).toLocaleString('zh-CN'))}</small></div>
+ <div>${o.expired?'已过期':o.manual?'已手动核价':o.reference?'携程参考价':'含税报价'} · ${esc(p.basis)}${p.accountDiscounts?.length?' · '+esc(p.accountDiscounts.join('、')):''} · ${esc(new Date(p.capturedAt).toLocaleString('zh-CN'))}</div></div>
  ${o.manual?`<button type="button" data-delete="${esc(o.row.id)}">删除</button>`:''}</div>`;
 }
 function draft(d,t,p,i){
  const price=M.amount(d.price)?fmt(d.price)+(d.basis==='night'?' 起/晚':' 展示价'):'总价未披露';
  const link=typeof d.url==='string'&&/^https:\/\/router\.feizhu\.com\//.test(d.url)?jump(d.url,'查看详情'):'';
- return `<div class="cmp-offer"><strong>${price}</strong><div>${esc(info(d,t))}<small>${esc(d.subtitle||'请核对含税总价')} ${link}</small></div>
+ return `<div class="cmp-offer"><strong>${price}</strong><div>${esc(info(d,t))}<div>${esc(d.subtitle||'请核对含税总价')} ${link}</div></div>
  <button type="button" data-add="${p}" data-draft="${i}">核价</button></div>`;
 }
 function card({task:t,offers},p){
  const link=extraLink(p,t),rows=offers.filter(o=>o.provider===p),batch=drafts.get(sourceKey(t,p));
  const can=!!t.url&&p==='fliggy';
- const mode=p==='ctrip'&&t.url?'扩展全程查价':can?'扩展查候选':'手动核价';
- return `<article class="cmp-card"><div class="cmp-head"><h4>${M.names[p]}</h4><small>${mode}</small>
+ const mode=p==='ctrip'&&t.url?'全程查询':can?'候选报价':'手动核价';
+ return `<article class="cmp-card"><div class="cmp-head"><h4>${M.names[p]}</h4><div>${mode}</div>
  <div class="cmp-tools">${link.url?jump(link.url,p==='qunar'?'下载 App':link.prefilled?'打开查询':'官网'):''}
  ${can?`<button type="button" data-query="${p}">查${M.names[p]}</button>`:''}
  <button type="button" data-add="${p}">${can||p==='ctrip'?'录入总价':'粘贴或录入报价'}</button></div></div>
- ${!link.prefilled?`<small>${esc(link.note)}</small>`:''}
+ ${!link.prefilled?`<div>${esc(link.note)}</div>`:''}
  ${rows.map(o=>record(o,t)).join('')}
  ${batch?`<p>${esc(batch.message)} · ${esc(batch.time)}</p>${batch.items.map((d,i)=>draft(d,t,p,i)).join('')}`:''}</article>`;
 }
@@ -122,7 +124,7 @@ function parallel(t,offers){
  if(!both.length)return '';
  return '<section class="cmp-matches"><h4>'+(flight?'同一航班对照':'同名酒店对照')+'</h4>'+
  both.map(([id,row])=>'<div><strong>'+esc(id)+'</strong><div class="cmp-pills">'+[...row].map(([p,v])=>'<span>'+M.names[p]+' '+esc([...v].join(' / '))+'</span>').join('')+'</div></div>').join('')+
- '<small>'+(flight?'请核对税费、舱位、行李和退改条件。':'请核对酒店地址、房型、晚数和取消条件。')+'展示价与总价分开标注，仅供对照。</small></section>';
+ '<div>'+(flight?'请核对税费、舱位、行李和退改条件。':'请核对酒店地址、房型、晚数和取消条件。')+'展示价仅供对照。</div></section>';
 }
 function render(){
  if(!tasks.length)return;
@@ -134,7 +136,7 @@ function render(){
   return `<button type="button" data-task="${i}" aria-pressed="${selectedTask===i}"><span>${esc(M.label(task))}</span>
    <span>${low?(low.reference?'参考 ':'')+fmt(low.price)+' · '+M.names[low.provider]+' / '+use.length+' 条':offers.some(o=>o.reference)?'有待核参考价':'待核价'}</span></button>`;
  }).join('');
- $('cmpCount').textContent=`可用 ${count} / ${rows.length} 项 · 各项显示可用报价最低金额`;
+ $('cmpCount').textContent=`可用 ${count} / ${rows.length} 项 · 显示各项最低可用价`;
  $('cmpBoard').innerHTML=parallel(active.task,active.offers)+M.providers.filter(p=>enabled.has(p)).map(p=>card(active,p)).join('')||'<p>请至少选择一个平台。</p>';
  $('cmpCtrip').hidden=!enabled.has('ctrip')||!active.task.url;
  $('cmpFly').hidden=!enabled.has('fliggy')||!active.task.url;
@@ -146,12 +148,12 @@ function edit(p,i){
  const area=$('cmpEditor');
  area.hidden=false;
  area.innerHTML=`<h3>${M.names[p]} · ${esc(M.label(t))}</h3>
- <p>${flight?'只录入一成人直飞含税总价，时刻按起飞及抵达城市分别填写。':'只录入一间独立客房全部夜晚的实付总额，包括强制到店税费。'}${i!=null?'已带入候选信息，请以预订页为准重新核对。':''}</p>
+ <p>${flight?'填写单人直飞含税总价。起降时刻按各地时间填写。':'填写一间独立客房的全程总价，含到店必付税费。'}${i!=null?'请对照预订页核实已填信息。':''}</p>
  ${i!=null?'':`<details class="help" id="cmpPastePanel" ${['qunar','booking','agoda'].includes(p)?'open':''}>
- <summary>粘贴商品信息，自动填写${flight?'航班信息':'酒店和房型'}</summary>
- <label>只粘贴单个商品，不要包含订单、证件或联系方式。
+ <summary>粘贴识别${flight?'航班':'酒店和房型'}</summary>
+ <label>只粘贴一条报价，请去除订单、证件和联系方式。
  <textarea id="cmpPaste" rows="3" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="仅在本机识别，金额和预订条件需手动核对"></textarea></label>
- <button type="button" id="cmpParse">识别商品信息</button>
+ <button type="button" id="cmpParse">识别并填入</button>
  <p id="cmpPasteNotice" role="status"></p></details>`}
  <form id="cmpForm">
  <div class="form two">${flight?
@@ -175,7 +177,7 @@ function edit(p,i){
   // A newly pasted product must never inherit a previously entered price or confirmation.
   $('cmpForm').reset();
   for(const k of keys)if(data[k])fields.namedItem(k).value=['departure','arrival'].includes(k)?data[k].replace(' ','T'):data[k];
-  tip.textContent=data.warning||'已带入可识别的部分，请核对信息并填写人民币含税总价和预订条件。';
+  tip.textContent=data.warning||'已填入识别结果。请核对并填写含税总价和预订条件。';
  };
  $('cmpForm').onsubmit=ev=>{
   ev.preventDefault();
@@ -191,7 +193,7 @@ function edit(p,i){
     try{return M.identity(M.checked(t,x,Date.parse(x.capturedAt)))!==id;}catch{return false;}
    });
    if(entries.length>=500)throw Error('本机比价记录已满，请先删除过期记录。');
-   entries.push(item);closeEditor();notice('已核对 '+M.names[p]+' 总价 '+fmt(item.price)+'。同平台相同条件更新为最新报价。');
+   entries.push(item);closeEditor();notice('已核对 '+M.names[p]+' 总价 '+fmt(item.price)+'。同平台同条件仅保留最新报价。');
    save();changed();$('cmpOverview').scrollIntoView({block:'nearest'});
   }catch(e){$('cmpError').textContent=e.message;}
  };

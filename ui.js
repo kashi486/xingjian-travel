@@ -28,6 +28,11 @@
   }
 
   // 3. 价格来源标签页。
+  const badge = byId('modeBadge');
+  function syncBadge() {
+    badge.hidden = panes.demo.hidden && ['合成数据演示', '合成演示数据'].includes(badge.textContent);
+  }
+  new MutationObserver(syncBadge).observe(badge, {childList:true});
   function showTab(name, focus = false) {
     for (const tab of tabs) {
       const on = tab.dataset.tab === name;
@@ -36,6 +41,7 @@
       if (on && focus) tab.focus();
     }
     for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== name;
+    syncBadge();
   }
   window.showSourceTab = showTab;
   for (const tab of tabs) {
@@ -264,23 +270,29 @@
 
   // 8. 顶部步骤导航高亮当前所在步骤。
   const links = [...document.querySelectorAll('[data-nav]')];
-  // 取视口中间那条线所在的步骤；结果区算作第 4 步。
+  // 以页头下方的步骤为准，结果区算作第 4 步。
   const sections = [['step1', 'step1'], ['places', 'places'], ['step2', 'step2'], ['step3', 'step3'], ['itineraryResult', 'step3']].map(([id, nav]) => [byId(id), nav]);
   let ticking = false;
   function markStep() {
     ticking = false;
-    const line = innerHeight * .4;
+    const line = Math.min(innerHeight * .4, 190);
     let active = null, distance = Infinity;
     for (const [el, nav] of sections) {
       const box = el.getBoundingClientRect();
       if (!box.height) continue;
       const d = box.top > line ? box.top - line : box.bottom < line ? line - box.bottom : 0;
-      // 第 1 步在左栏且很长，会和右栏并排；看到第 4 步或结果时以第 4 步为准。
       if (d < distance || (d === distance && nav !== 'step1')) { distance = d; active = nav; }
+    }
+    // On tall screens both final anchors can land at the same scroll position.
+    if (Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2) {
+      const atPrices = location.hash === '#step2' &&
+        byId('step2').getBoundingClientRect().top >= document.querySelector('.topbar').offsetHeight - 1;
+      active = atPrices ? 'step2' : 'step3';
     }
     for (const link of links) link.classList.toggle('active', link.dataset.nav === active);
   }
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(markStep); } }, { passive: true });
   addEventListener('resize', markStep);
+  addEventListener('hashchange', markStep);
   markStep();
 })();

@@ -1,12 +1,24 @@
 'use strict';
-const extPanel=document.createElement('section');extPanel.className='card extension-panel';extPanel.innerHTML=`<div class="title"><h2>采集页面价格并检查数据</h2><span>机酒报价与截图识别</span></div><p class="hint">完整报价返回后自动导入 GA，无需逐条录入。按卡片顺序查询所列日期：境外首程查最早出发日，国内首程查首站到达日，城际段为上一站离开日，返程为末站离开日；酒店使用该站入住与退房日期。勾选下方选项可按最短推迟上限与假期余量追加整组日期。只查填写的城市顺序。本版自动导入按1成人、无儿童、1间房核对口径。每段按出门、机场往返和最晚到店时间筛选，每段最多采集 3 条直飞航班，每站最多采纳 3 家酒店。仅比较有实际报价的候选。</p><label class="check"><input id="includeFlex" type="checkbox">同时查询可推迟日期（每批最多24项，需补齐所选各日的报价）</label><div class="actions"><a class="filebutton" href="xingjian-extension.zip" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip" download>下载本机识别服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div><div id="extPlan" aria-live="polite"></div><div class="actions"><button id="extQuery">查询并读取页面价格</button><button id="extResume" disabled>登录或验证完成，继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div><div id="extReadback" aria-live="polite"></div><p id="extStatus" class="hint" role="status" aria-live="polite">先安装扩展并在同一浏览器登录携程。查询会自动展开候选产品并读取预订前费用摘要。国内机票核对套餐、机建和燃油税，境外机票核对展开的含税套餐。酒店核对逐晚费用、优惠及全程总额。完整报价须核对税费与资格。自动选择优先使用完整含税价，酒店只有结算参考价时使用已对账的整段在线支付额估算，优惠资格及最终税费仍需核对。不会提交订单。完整数据不足时会列出缺项，不使用演示价格补齐。</p><p class="hint">扩展 0.11.2 支持多国行程、跨日航班和人民币含税机票套餐。境外酒店按独立客房整段在线支付金额估算，排除宿舍床位、胶囊房和限定人群房型。住宿税、优惠资格和行李需另核。扩展会读取酒店地图位置，整批查价后自动关闭本次打开的携程页面。手动打开的页面会保留，可用查询页链接逐项核对。字段校验不代表库存、价格和行李规则已由供应商确认，各站预计当地支出取自城市卡片。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录来源与范围</a></p>`;
+const extPanel=document.createElement('section');extPanel.className='card extension-panel';extPanel.innerHTML=`<div class="title"><h2>携程查价</h2><span>1 位成人 · 1 间房</span></div>
+<label class="check"><input id="includeFlex" type="checkbox">同时查询可推迟日期（每批最多 24 项，需补齐各日报价）</label>
+<div class="actions"><a class="filebutton" href="xingjian-extension.zip" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+<div id="extPlan" aria-live="polite"></div>
+<div class="actions"><button id="extQuery" class="primary">查询携程报价</button><button id="extResume" disabled>登录或验证后继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div>
+<div id="extReadback" aria-live="polite"></div>
+<p id="extStatus" role="status" aria-live="polite">请在此浏览器登录携程。查价不会下单，完成后只关闭本次自动打开的页面。</p>
+<details class="help"><summary>查询范围与费用</summary>
+<p>扩展按行程顺序查价，自动导入完整报价。国内首程查首站到达日，境外首程查最早出发日。后续航段和返程查上一站离开日，酒店按入住和退房日期查询。</p>
+<p>选择可推迟日期后，整条路线按各站允许的最短推迟天数和假期余量顺延。扩展按出门、往返机场和到店时间筛选，每段最多查 3 条直飞航班，每站最多选 3 家酒店。</p>
+<p>国内航班核对套餐、机建和燃油费，境外航班按含税套餐估算。扩展读取酒店位置、逐晚房费、优惠和整段总额。境外只选独立客房，排除床位、胶囊房和限定人群房型。</p>
+<p>自动计算优先使用含税总价。酒店只有整段结算参考价时，按已核对的在线支付额估算。缺项不以示例价补齐。当地花费按各站填写的金额计算。</p>
+<p>请在预订前核对库存、成交价、行李、优惠资格及到店另付的税费。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录与来源</a></p></details>`;
 document.querySelector('.results .notice').after(extPanel);
 let extObservations=[],extBusy=false,autoQuoteGate=null;const extPending=new Map();
 function showReadback(results){
  const records=results.flatMap(r=>r.observations||[]).sort((a,b)=>Number(!!b.evidence?.totalReconciled)-Number(!!a.evidence?.totalReconciled));
  const labels={expanded_tax_included:'直飞经济舱含税套餐参考价（行李另核）',listed_fare_from:'航班起价',listed_room_from:'酒店起价',nightly_average:'每晚均价',displayed_unspecified:'口径未明确',explicit_total:'页面总价（仍需核对）',checkout_payable:'预订页在线支付全程金额（含税依据另核对）',checkout_total:'所选套餐含税总额'};
  const notes=results.map(r=>r.message).filter(Boolean);
- $('extReadback').innerHTML=(notes.length?'<h3>采集核对结果</h3>'+notes.map(n=>`<p class="hint">${esc(n)}</p>`).join(''):'')+(records.length?'<h3>页面价格与费用明细</h3><p class="hint">行程优先使用完整含税报价。某站酒店只有可对账的整段结算价时，自动模式会采用参考价，并在住宿金额旁标出待核对项。所选机票套餐可能包含服务包，费用全部计入，不等于裸票最低价。</p>'+records.slice(0,30).map(q=>{
+ $('extReadback').innerHTML=(notes.length?'<h3>查价结果</h3>'+notes.map(n=>`<p>${esc(n)}</p>`).join(''):'')+(records.length?'<h3>费用明细</h3><p>优先采用含税总价，机票已计入所选服务包费用。酒店仅有结算参考价时，自动计算会标出待核对项。</p>'+records.slice(0,30).map(q=>{
   const fees=q.evidence?.fees,details=fees?`票价 ¥${fees.adult} ＋ 服务包 ¥${fees.services.reduce((s,x)=>s+x.price,0)} ＋ 机建 ¥${fees.airport} ＋ 燃油税 ¥${fees.fuel}`:'';
   return `<div class="query-task">${esc(q.type==='flight'?[q.airline,q.number].filter(Boolean).join(' '):q.name||'酒店')}<br>${esc(q.roomType||'')} ${esc(q.departureDate||q.departure?.slice(0,10)||q.checkIn||'')} ${esc(q.departureTime||'')}<br>${esc(labels[q.priceBasis]||'口径未明确')}：¥${esc(q.displayedPrice??'未识别')}${details?'<br>'+esc(details):''}</div>`;
  }).join(''):'');
@@ -19,11 +31,11 @@ function assertAutoQuotes(){
  if(autoQuoteGate.state!=='ready')throw Error('本次查询尚无完整报价，已停止使用演示价格。请重新查询；需要测试界面时请明确选择“恢复演示数据”。'+(autoQuoteGate.missing?.length?'\n缺少：'+autoQuoteGate.missing.join('；'):''));
  if(autoQuoteGate.signature!==extSignature())throw Error('城市或日期已变化，请重新查询后生成行程，不能继续使用上一批报价。');
 }
-function extCodes(){try{const {tasks}=extPlan();$('extPlan').innerHTML=tasks.map(t=>`<div class="query-task">${t.type==='flight'?`机票 · ${esc(t.fromName)} → ${esc(t.toName)}<small>起飞 ${esc(t.date)}${t.arrivalDate?" · 当地抵达 "+esc(t.arrivalDate):t.returnBy?" · 最晚回家 "+esc(t.returnBy):""}</small>`:`酒店 · ${esc(t.cityName)}<small>入住 ${esc(t.checkIn)} · 退房 ${esc(t.checkOut)}</small>`}<a href="${esc(t.url)}" target="_blank" rel="noopener">打开此查询页</a></div>`).join('');$('extQuery').disabled=extBusy;}catch(e){$('extPlan').innerHTML=`<p class="query-error">${esc(e.message)}</p>`;$('extQuery').disabled=true;}}
+function extCodes(){try{const {tasks}=extPlan();$('extPlan').innerHTML=tasks.map(t=>`<div class="query-task">${t.type==='flight'?`机票 · ${esc(t.fromName)} → ${esc(t.toName)}<div>起飞 ${esc(t.date)}${t.arrivalDate?" · 当地抵达 "+esc(t.arrivalDate):t.returnBy?" · 最晚回家 "+esc(t.returnBy):""}</div>`:`酒店 · ${esc(t.cityName)}<div>入住 ${esc(t.checkIn)} · 退房 ${esc(t.checkOut)}</div>`}<a href="${esc(t.url)}" target="_blank" rel="noopener">查看携程</a></div>`).join('');$('extQuery').disabled=extBusy;}catch(e){$('extPlan').innerHTML=`<p class="query-error">${esc(e.message)}</p>`;$('extQuery').disabled=true;}}
 function extCall(action,tasks){const id=crypto.randomUUID();return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{extPending.delete(id);reject(Error(action==='PING'?'未检测到扩展。请安装或更新后刷新本页，使用 Chrome 或 Edge。':'查询响应超时，请取消并重试。'));},action==='HOTEL_POSITIONS'?10500:action==='PING'?2500:action==='WAKE_COMPANION'?8000:Math.max(240000,(tasks?.length||24)*150000));extPending.set(id,{resolve,reject,timer});window.postMessage({channel:'xingjian-query-v1',id,action,tasks},location.origin);});}
 window.addEventListener('message',e=>{if(e.source!==window||e.origin!==location.origin)return;const m=e.data;if(m?.channel==='xingjian-progress-v1'){$('extStatus').textContent=`${m.index+1}/${m.total} · ${m.message}`;return;}if(m?.channel!=='xingjian-result-v1'||!extPending.has(m.id))return;const p=extPending.get(m.id);clearTimeout(p.timer);extPending.delete(m.id);p.resolve(m.result);});
 async function extResult(r,context=autoQuoteGate){
- if(r.status==='connected'){showExtensionVersion(r.version);$('extStatus').textContent=`扩展已连接（${r.version}）。完整报价可自动导入，产品费用自动采集仍在在线联调；不能保证每个页面均能读取。`;return;}
+ if(r.status==='connected'){showExtensionVersion(r.version);$('extStatus').textContent=`扩展 ${r.version} 已连接。部分页面可能需要手动核价。`;return;}
  if(!context||context!==autoQuoteGate)return;
  if(context.state==='cancelled'){$('extStatus').textContent='已取消查询，忽略后续返回的数据。';return;}
  if(context.signature!==extSignature()){context.state='stale';$('extStatus').textContent='查询期间城市或日期已变化，未采用旧结果，请重新查询。';$('run').disabled=false;return;}
@@ -34,7 +46,7 @@ async function extResult(r,context=autoQuoteGate){
   for(const item of r.results)if(expectedUrls.has(item?.task?.url))byUrl.set(item.task.url,item);
   extObservations=[...byUrl.values()];showReadback(extObservations);$('extExport').disabled=!extObservations.length;
  }
- if(paused){context.state='paused';$('extStatus').textContent=r.message||'请完成携程登录或验证后继续。';return;}
+ if(paused){context.state='paused';$('extStatus').textContent=r.message||'请完成携程登录或登录或验证后继续。';return;}
  if(r.status!=='completed'){context.state=context.retryTasks?'incomplete':'failed';$('status').textContent=$('extStatus').textContent=r.message||'查询未完成，没有导入新报价。';$('run').disabled=false;return;}
  const report=TravelQuoteIngest.ingest(context,r.results,snapshot);TravelGA.validate(report.snapshot);
  context.state=report.ready?'ready':'incomplete';context.missing=report.missing;
@@ -45,7 +57,7 @@ async function extResult(r,context=autoQuoteGate){
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
  window.dispatchEvent(new Event('travel-quote-updated'));
  const counts=`已导入 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`;
- if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。还没开始计算（不会用示例价格凑数）。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
+ if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。等待补齐，不使用示例价。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
   if($('priceSource').value==='auto' && !TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).length){
    $('extStatus').textContent=review+' 正在按参考价计算。'+saveWarning;
    await $('run').onclick();
@@ -67,7 +79,7 @@ async function runCollectedQuotes(counts,saveWarning=''){
  }
  $('extStatus').textContent=counts+' 正在自动计算行程…'+saveWarning;
  await $('run').onclick();
- $('extStatus').textContent=counts+(result?.plans.length?(result.config.positionNotice||' 已按本批报价生成参考行程。'):' 已交给 GA；本次未找到满足要求的行程，请查看搜索提示。')+' 库存与成交价尚未核实。'+saveWarning;
+ $('extStatus').textContent=counts+(result?.plans.length?(result.config.positionNotice||' 已按本批报价生成参考行程。'):' 未找到符合条件的行程，请查看搜索提示。')+' 库存与成交价尚未核实。'+saveWarning;
 }
 $('extPing').onclick=async()=>{try{await extResult(await extCall('PING'));}catch(e){$('extStatus').textContent=e.message;}};
 $('extQuery').onclick=async()=>{
@@ -134,6 +146,7 @@ for(const target of [$('addCity'),$('cityRules'),$('demo'),$('qRestore')])target
 
 const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
+extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
 const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.11.2',latest:'0.11.2'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');

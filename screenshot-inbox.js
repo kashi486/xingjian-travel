@@ -2,7 +2,7 @@
   const key=screenshotKey;
   const box=document.createElement('section');
   box.className='card';
-  box.innerHTML='<h2>截图识别候选</h2><p>打开下方查询页，在携程结果页点击行间扩展采集报价。本机版支持 ChatGPT 截图识别与逐条校对。机票按单人展示价估算，酒店按每间整段价或每晚价乘以晚数估算。</p><details id="quoteAudit"></details><div class="shot-list"></div>';
+  box.innerHTML='<h2>截图报价</h2><details class="help"><summary>如何识别和估算？</summary><p>在携程结果页打开行间扩展。本机版可用 ChatGPT 识别截图，请先遮挡个人信息，再逐条核对识别结果。</p><p>机票按单人展示价估算。酒店按一间房的整段价，或按每晚价乘以晚数估算。税费须另核。</p></details><details id="quoteAudit"></details><div class="shot-list"></div>';
   extPanel.before(box);
   const list=box.querySelector('.shot-list');
   const batches=storedScreenshotBatches;

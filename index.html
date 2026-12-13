@@ -4,73 +4,94 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
-<link rel="stylesheet" href="leaflet.css?v=compare0112"><link rel="stylesheet" href="maplibre-gl.css?v=compare0112">
-<link rel="stylesheet" href="style.css?v=compare0112">
+<link rel="stylesheet" href="leaflet.css?v=paper1213"><link rel="stylesheet" href="maplibre-gl.css?v=paper1213">
+<link rel="stylesheet" href="style.css?v=paper1213">
 </head>
 <body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ico-plane" viewBox="0 0 32 32"><path d="M2.4 12.3 29.5 3 20 30l-5.8-10.9L2.4 12.3Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m14 19 12-12" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/></symbol>
+  <symbol id="ico-puzzle" viewBox="0 0 24 24"><path d="M3 10V6a1 1 0 0 1 1-1h5a3 3 0 1 1 6 0h4a1 1 0 0 1 1 1v4a3 3 0 1 1 0 6v4a1 1 0 0 1-1 1h-5a3 3 0 1 0-6 0H4a1 1 0 0 1-1-1v-4a3 3 0 1 0 0-6Z"/></symbol>
+  <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="ico-book" viewBox="0 0 24 24"><path d="M4 18.5V6a3 3 0 0 1 3-3h13v18H6.5a2.5 2.5 0 0 1 0-5H20M8 3v13m4-8h4"/></symbol>
+  <symbol id="ico-map" viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></symbol>
+  <symbol id="ico-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+  <symbol id="ico-route" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.5 5H17a3.5 3.5 0 1 1 0 7H7a3.5 3.5 0 1 0 0 7h8.5"/></symbol>
+  <symbol id="ico-wallet" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2l12-2v5M3 7v12a2 2 0 0 0 2 2h16V8H5c-1.3 0-2-.5-2-1Zm18 5h-4.5a2.5 2.5 0 0 0 0 5H21"/></symbol>
+  <symbol id="ico-slider" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+  <symbol id="ico-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h1m5 0h1"/></symbol>
+  <symbol id="ico-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+</svg>
 <header class="topbar">
-  <a class="brand" href="#top" aria-label="行间首页"><span class="logo" aria-hidden="true">行</span><span>行间<small>跨城假期规划</small></span></a>
+  <a class="brand" href="#top" aria-label="行间首页"><svg viewBox="0 0 46 42" aria-hidden="true"><path d="M2 32q6 5 11-1t-2-5q-4 2 0 8t13-7" fill="none" stroke="#d05b4f" stroke-linecap="round" stroke-width="2.5" stroke-dasharray=".7 5"/><use href="#ico-plane" x="9" y="0" width="36" height="36"/></svg>行间</a>
   <nav class="stepnav" aria-label="规划步骤">
-    <a href="#step1" data-nav="step1"><b>1</b>填写行程</a>
+    <a href="#step1" data-nav="step1" class="active"><b>1</b>行程设置</a>
     <a href="#places" data-nav="places"><b>2</b>选择景点</a>
-    <a href="#step2" data-nav="step2"><b>3</b>准备报价</a>
+    <a href="#step2" data-nav="step2"><b>3</b>机酒报价</a>
     <a href="#step3" data-nav="step3"><b>4</b>生成方案</a>
   </nav>
-  <span class="pill" id="modeBadge">合成数据演示</span>
+  <button type="button" id="openTools" aria-haspopup="dialog"><svg class="ico"><use href="#ico-puzzle"/></svg>报价扩展<span id="toolLight"></span></button>
 </header>
-
+<dialog id="tools" aria-labelledby="toolTitle">
+  <div class="title"><h2 id="toolTitle">报价扩展</h2><form method="dialog"><button aria-label="关闭"><svg class="ico"><use href="#ico-x"/></svg></button></form></div>
+  <div id="toolInfo"></div>
+  <div class="actions"><a class="primary" href="xingjian-extension.zip" download>下载扩展</a><a class="filebutton" href="xingjian-companion.zip" download>Mac 本机服务</a></div>
+  <div class="actions"><a href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><a href="extension-privacy.html" target="_blank" rel="noopener">数据与隐私</a><button id="checkTools" type="button">检测连接</button></div>
+</dialog>
 <main id="top">
-  <section class="hero">
+  <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-text">
-      <h1>挑好想去的景点，<br>看看一天能<em>玩多久</em>。</h1>
-      <p>从酒店出发，沿路网逐段算到每个景点，再回酒店。结合航班、开放时间和预算，比较不同的住处和走法。</p>
+      <h1 id="heroTitle">下一站，<em>去哪里</em>？</h1>
       <div class="hero-actions">
-        <button id="loadIntercityExample" class="ghost big" type="button">机酒示例 · 北京⇄杭州</button>
-        <a class="primary big" href="#places">先选景点 ↓</a>
+        <a class="primary big" href="#step1">开始规划<svg class="ico"><use href="#ico-arrow"/></svg></a>
+        <button id="loadIntercityExample" class="big" type="button"><svg class="ico"><use href="#ico-book"/></svg>查看示例</button>
       </div>
-      <p class="tiny">机酒优化在本机完成。在线搜索和路线查询会向地图服务发送地名或坐标。</p>
     </div>
-    <ol class="howto" aria-label="四步完成">
-      <li><b>1</b><div><strong>填写行程</strong><span>出发城市、目的地、日期和预算</span></div></li>
-      <li><b>2</b><div><strong>选择景点</strong><span>按城市选地点，设定游览时长和通勤方式</span></div></li>
-      <li><b>3</b><div><strong>准备报价</strong><span>查机酒、比较多平台报价或手动录入</span></div></li>
-      <li><b>4</b><div><strong>生成方案</strong><span>查看逐段路线、净游玩和剩余空档</span></div></li>
-    </ol>
+    <div class="postcards" aria-hidden="true">
+      <svg class="doodle" viewBox="0 0 600 270" fill="none">
+        <g stroke="#c9574b" stroke-width="3.5" stroke-linecap="round" stroke-dasharray=".1 9">
+          <path d="M-30 177C22 192 71 136 46 120S-8 206 131 157M404 188C525 238 560 156 527 150S493 215 608 105"/>
+        </g>
+        <circle cx="-30" cy="177" r="6" fill="#c9574b"/>
+        <g transform="translate(581,64) rotate(9 24 24)" stroke-linejoin="round">
+          <path d="M4 26 49 1 36 49 24 31 10 40 15 27Z" stroke="white" stroke-width="8" fill="#4a86a8"/>
+          <path d="m4 26 45-25-13 48-12-18-14 9 5-13z" fill="#4a86a8"/><path d="M15 27 49 1 24 31 10 40Z" fill="#b6d9e9"/><path d="m24 31-14 9 9-13z" fill="#2e5f7e"/>
+        </g>
+      </svg>
+      <figure class="print lake"><img src="west-lake.jpg" alt="" width="500" height="281"><figcaption>West Lake <svg viewBox="0 0 23 21"><path d="M11 19C6 16-2 9 2 4s8-1 9 3c3-7 10-7 10 0 0 5-4 8-10 12Z" fill="none" stroke="#c5584f" stroke-width="2" stroke-linejoin="round"/></svg></figcaption></figure>
+      <figure class="print mountain"><img src="fuji.jpg" alt="" width="500" height="333"><figcaption>Mt. Fuji</figcaption></figure>
+      <svg class="sun" viewBox="0 0 90 90" fill="none" stroke-linecap="round" stroke="#e6a22e" stroke-width="4">
+        <path d="M44 3v11M15 14l9 9M2 44l13-1M14 73l9-9m22 22 1-12m26 0-7-10m21-19-12-1m1-30L65 25"/>
+        <path d="M43 22c29-1 34 44 2 45-29 1-32-42-2-45Z" fill="#ffda74" stroke-width="3"/>
+        <path d="M33 43v2m22-3v2m-17 6q6 9 13 0" stroke="#7a5030" stroke-width="3"/>
+      </svg>
+    </div>
   </section>
 
   <div class="flow">
-    <!-- 第 1 步：所有行程设置都放在 aside 中，修改任何一项都会提示重新生成 -->
-    <aside id="setup">
+    <div class="workspace">
+      <aside id="setup">
       <section class="step card" id="step1" aria-labelledby="step1Title">
-        <header class="step-head"><span class="num">1</span><div><h2 id="step1Title">填写你的行程</h2><p>从哪出发、去哪些城市、什么时候去。</p></div></header>
+        <header class="step-head"><svg class="ico"><use href="#ico-calendar"/></svg><h2 id="step1Title">行程设置</h2><button type="button" id="advancedLink"><svg class="ico"><use href="#ico-slider"/></svg>高级设置</button></header>
 
         <div class="group">
-          <h3>出发与返回</h3>
-          <div class="world-start">
-            <p id="worldCount"></p>
-            <div class="quick-routes"><span>快捷填入</span>
-              <button id="worldRoute" type="button">上海 → 首尔 → 东京</button>
-              <button id="japanRoute" type="button">北京 → 东京 → 大阪</button>
-            </div>
-            <small>往返原出发地，默认各住 3 晚。可自由换城市、跨国加站。</small>
-          </div>
           <p id="worldHint" class="tip" hidden></p>
           <select id="home" hidden aria-hidden="true"></select><input id="homeName" type="hidden" value="上海">
-          <div id="homeEditLabel"><span class="field-heading sr-only">出发及返回城市</span><div id="homeRegion" class="two"></div></div>
+          <div id="homeEditLabel"><div id="homeRegion" class="two"></div></div>
           <div class="three-col">
             <label>最早出发<input type="date" id="start"></label>
-            <label>最晚回家<input type="date" id="end"></label>
-            <label>全程总预算 (元)<input id="budget" type="number" min="1" value="14000"></label>
+            <label>最晚返回<input type="date" id="end"></label>
+            <label>全程预算（元）<input id="budget" type="number" min="1" value="14000"></label>
           </div>
-          <p class="tip">总预算包括所有机票（含回家的航班）、酒店和当地花费。</p>
+
         </div>
 
         <div class="group">
-          <h3>要去的城市 <span class="muted">可跨国组合，最多 8 站</span></h3>
+          <h3>目的地</h3>
           <div id="cityRules"></div>
-          <button id="addCity" class="add-city" type="button">＋ 再加一个城市</button>
+          <button id="addCity" class="add-city" type="button">＋ 添加目的地</button>
           <details class="help">
-            <summary>每个城市的字段是什么意思？</summary>
+            <summary>行程与预算规则</summary>
+            <p id="worldCount"></p><p>最多 8 站，最终返回出发地。全程预算包括往返机票、住宿和当地花费。</p>
             <dl>
               <dt>当地花费</dt><dd>在这座城市整段停留的吃饭、市内交通、门票等预计花费。</dd>
               <dt>本站预算</dt><dd>这一站最多愿意花多少：飞到这里的机票 + 住宿 + 当地花费。只用于检查超支和比较。</dd>
@@ -80,10 +101,10 @@
           </details>
         </div>
 
-        <details class="advanced">
-          <summary><span>高级设置（可选）</span><small>舒适度要求与计算参数，默认值适合大多数人</small></summary>
+        <details id="advanced" class="advanced">
+          <summary><span>作息、交通与算法</span></summary>
           <div class="group">
-            <h3>舒适度底线 <span class="muted">不满足的方案不会推荐</span></h3>
+            <h3>作息与交通</h3>
             <div class="two">
               <label>最早几点离开酒店<input id="leave" type="number" min="0" max="23" value="8"></label>
               <label>最晚几点到达酒店<input id="arrive" type="number" min="1" max="24" value="22"></label>
@@ -99,7 +120,7 @@
             <label>城市顺序与住宿<select id="routeMode"><option value="fixed">按各站日期与推迟范围</option><option value="free">自由排序，每站住宿晚数可增减一晚</option></select></label>
             <p class="tip" id="routeHelp">按日期窗口搜索。推迟日期只有在相应机票和住宿都有报价时才可选。</p>
             <h3>计算方式</h3>
-            <label>优化目标<select id="mode"><option value="multi" selected>改进 NSGA-III：保留历代优选方案（推荐）</option><option value="nsga2">NSGA-II：按末代方案比较（原版算法，对照用）</option><option value="single">单目标：只找最便宜的</option></select></label>
+            <label>优化目标<select id="mode"><option value="multi" selected>多目标 · 改进 NSGA-III</option><option value="nsga2">多目标 · NSGA-II</option><option value="single">单目标 · 费用最低</option></select></label>
             <div class="three-col">
               <label>种群规模<input id="population" type="number" min="10" max="100" value="60"></label>
               <label>迭代代数<input id="generations" type="number" min="1" max="150" value="60"></label>
@@ -113,29 +134,16 @@
 
     <div class="results">
       <section class="step card" id="places" aria-labelledby="placesTitle">
-        <header class="step-head"><span class="num">2</span><div><h2 id="placesTitle">想去哪儿玩？</h2><p>点选景点加入行程，或按名称搜索。未选景点的城市只算可用时段。</p></div></header>
+        <header class="step-head"><svg class="ico"><use href="#ico-pin"/></svg><h2 id="placesTitle">选择景点</h2></header>
         <div id="placeTabs" class="chips" aria-label="选择目的地"></div>
-        <div class="map-settings">
-          <a id="createAmapKey" class="primary" href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener noreferrer" aria-label="创建高德 Key（在新标签页打开高德「我的应用」）">创建高德 Key ↗</a>
-          <details id="domesticSettings">
-            <summary>国内地图设置 <span id="serviceHint"></span></summary>
-            <div class="two">
-              <label>地点与步行、驾车路线<select id="mapService"><option value="auto">优先高德 · 自动备用</option><option value="open">开放地图 · Photon / OSRM</option></select></label>
-              <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="可选，仅本页有效"></label>
-            </div>
-            <p class="tip">如果打开的是高德首页，请先登录，再点一次「创建高德 Key」。在「我的应用」中选择或创建应用，点击「添加 Key」，服务平台选「Web 服务」。<a href="https://lbs.amap.com/api/webservice/create-project-and-key" target="_blank" rel="noopener noreferrer">查看官方图解 ↗</a></p>
-            <p class="tip">填入个人 Key 后，优先向高德查询底图、地点、开放时间及路线。地图移动和查询消耗配额。密钥仅在当前页面使用，刷新后需重填。</p>
-            <p class="tip">未填写或查询失败时，改用开放地图服务。公交需高德 Key 或手动填写。城市、搜索词、坐标会发给相应服务商。高德坐标与 WGS84 近似换算，请核对入口。</p>
-          </details>
-        </div>
-        <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace">在线搜索</button></div>
+        <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace" class="primary">在线搜索</button></div>
         <div class="place-actions">
           <button type="button" id="popularPlaces">热门景点</button>
           <button type="button" id="nearHotels">查找酒店</button>
           <a id="amapExplore" target="_blank" rel="noreferrer">在高德查看 ↗</a>
         </div>
         <details id="mapBox">
-          <summary>在地图上选点 <span>拖动、缩放或点击地图</span></summary>
+          <summary>在地图上选点</summary>
           <div class="map-tools">
             <select id="mapEngine" aria-label="底图模式">
               <option value="auto">自动选择底图</option>
@@ -155,8 +163,9 @@
         <div id="demoOrigin"></div>
         <div class="title selection"><strong id="visitCount" aria-live="polite">尚未选择景点</strong><button type="button" id="addVisit">＋ 手动添加</button></div>
         <div id="visitRows"></div>
+        <details class="help"><summary>开放时间与酒店定位</summary>
         <p class="tip">选点后自动查询开放时间。按周或季节变化的景点先显示到达日时段，生成后显示实际游览日时段。待核实的地点仅按行程空档暂排，可取消自动查询后手填。节假日及临时调整以景区公告为准。每天最多排 5 处。</p>
-        <p class="tip">选景点后自动匹配酒店位置。在线生成时若缺少坐标，会查询携程酒店编号或向地图服务发送城市和酒店名称。</p>
+        <p class="tip">选景点后自动匹配酒店位置。在线生成时若缺少坐标，会查询携程酒店编号或向地图服务发送城市和酒店名称。</p></details>
         <label>市内通勤<select id="routingMode">
           <option value="car">驾车 · 在线路网</option><option value="walk">步行 · 在线路网</option><option value="transit">公交 / 地铁 · 高德</option><option value="manual">公交 / 地铁 · 手填路线</option><option value="offline">离线估算 · 直线距离 ÷ 25 公里/小时</option>
         </select></label>
@@ -168,23 +177,36 @@
         <details id="manualBox" hidden><summary>填写每段公交时间</summary>
           <p class="tip">先点生成行程，系统会按当前酒店和景点列出双向路段。根据地图填写含步行、换乘和候车的总分钟，再点生成。</p>
           <div id="manualEdges"></div></details>
-        <p class="tip" id="routePrivacy"></p>
-        <p class="tip">境外推荐地标位置参考 Wikidata。备用底图来自 OpenFreeMap 或 OpenStreetMap。备用地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。备用路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p>
+        <div class="map-settings">
+          <details id="domesticSettings">
+            <summary>国内地图设置</summary>
+            <div id="serviceHint"></div>
+            <div class="two">
+              <label>地点与步行、驾车路线<select id="mapService"><option value="auto">优先高德 · 自动备用</option><option value="open">开放地图 · Photon / OSRM</option></select></label>
+              <label>高德 Web 服务 Key<input id="amapKey" type="password" autocomplete="off" spellcheck="false" placeholder="可选，仅本页有效"></label>
+            </div>
+            <a id="createAmapKey" href="https://console.amap.com/dev/key/app" target="_blank" rel="noopener noreferrer" aria-label="创建高德 Key（在新标签页打开高德「我的应用」）">创建高德 Key ↗</a>
+            <p class="tip">如果打开的是高德首页，请先登录，再点一次「创建高德 Key」。在「我的应用」中选择或创建应用，点击「添加 Key」，服务平台选「Web 服务」。<a href="https://lbs.amap.com/api/webservice/create-project-and-key" target="_blank" rel="noopener noreferrer">查看官方图解 ↗</a></p>
+            <p class="tip">填入个人 Key 后，优先向高德查询底图、地点、开放时间及路线。地图移动和查询消耗配额。密钥仅在当前页面使用，刷新后需重填。</p>
+            <p class="tip">未填写或查询失败时，改用开放地图服务。公交需高德 Key 或手动填写。城市、搜索词、坐标会发给相应服务商。高德坐标与 WGS84 近似换算，请核对入口。</p>
+          </details>
+        </div>
+        <details class="help"><summary>地图来源与隐私</summary><p class="tip" id="routePrivacy"></p>
+        <p class="tip">境外推荐地标位置参考 Wikidata。备用底图来自 OpenFreeMap 或 OpenStreetMap。备用地名及开放时间查询会向 Photon 和 OpenStreetMap 发送城市、关键词或地点编号。备用路线由 <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a> 规划 · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap 贡献者</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">纠正地图</a></p></details>
       </section>
       <!-- 第 3 步：选择报价来源 -->
       <section class="step card" id="step2" aria-labelledby="step2Title">
-        <header class="step-head"><span class="num">3</span><div><h2 id="step2Title">准备机票和酒店价格</h2><p>可以使用携程扩展查价，或在多平台比价中按航段和住宿核对总价。</p></div></header>
+        <header class="step-head"><svg class="ico"><use href="#ico-wallet"/></svg><h2 id="step2Title">机票与酒店</h2><span class="pill" id="modeBadge">合成数据演示</span></header>
         <div class="source-tabs" role="tablist" aria-label="价格来源">
-          <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="true" data-tab="demo"><strong>示例价格</strong><span>零准备，先看看效果</span></button>
-          <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong><span>自己查好价格再填进来</span></button>
-          <button type="button" role="tab" id="tab-ext" aria-controls="pane-ext" aria-selected="false" data-tab="ext"><strong>浏览器扩展</strong><span>自动读取携程页面价格</span></button>
-          <button type="button" role="tab" id="tab-compare" aria-controls="pane-compare" aria-selected="false" data-tab="compare"><strong>多平台比价</strong><span>按航段与住宿比总价</span></button>
+          <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="true" data-tab="demo"><strong>示例价格</strong></button>
+          <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong></button>
+          <button type="button" role="tab" id="tab-ext" aria-controls="pane-ext" aria-selected="false" data-tab="ext"><strong>浏览器扩展</strong></button>
+          <button type="button" role="tab" id="tab-compare" aria-controls="pane-compare" aria-selected="false" data-tab="compare"><strong>多平台比价</strong></button>
         </div>
         <div class="tabpane" id="pane-compare" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
         <div class="tabpane" id="pane-demo" role="tabpanel" aria-labelledby="tab-demo">
           <div class="notice">
-            <p class="current-source"><span>当前数据</span><span id="source"></span></p>
-            <p>示例价格是<b>合成数据</b>，不代表真实机票和酒店，适合熟悉流程。用真实城市名也不会生成真实报价。</p>
+            <details class="help"><summary>当前报价来源</summary><p id="source"></p></details>
             <div class="actions">
               <button id="demo" type="button">恢复示例数据</button>
               <label class="filebutton">导入报价快照 (.json)<input type="file" id="import" accept=".json"></label>
@@ -202,7 +224,7 @@
 
       <!-- 第 4 步：生成 -->
       <section class="step card" id="step3" aria-labelledby="step3Title">
-        <header class="step-head"><span class="num">4</span><div><h2 id="step3Title">生成参考行程</h2><p>选好景点后，系统会先查路线，再比较机票和酒店。</p></div></header>
+        <header class="step-head"><svg class="ico"><use href="#ico-route"/></svg><h2 id="step3Title">生成方案</h2></header>
         <details id="geoEditor" hidden>
           <summary>核对或补充酒店位置</summary>
           <p class="tip">选景点后，生成时优先使用携程酒店坐标。缺少位置时，在线模式会向地图服务查询城市和酒店名。无法唯一匹配时，请修改关键词搜索或填写 WGS84 经纬度。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
@@ -214,45 +236,44 @@
         </div>
         <button id="stopTransit" type="button" hidden>取消路线查询</button>
         <progress id="progress" value="0" max="1"></progress>
-        <div id="status" role="status" aria-live="polite">填好行程后，点击“生成参考行程”。</div>
+        <div id="status" role="status" aria-live="polite"></div>
         <div id="missingQuotes" class="missing-quotes" hidden></div>
-        <div id="gaSourceStatus" class="tip" aria-live="polite">尚未运行。</div>
+        <div id="gaSourceStatus" class="tip" aria-live="polite"></div>
         <button id="viewResult" type="button" hidden>查看参考行程 ↓</button>
       </section>
 
       <!-- 结果 -->
       <div id="itineraryResult" role="region" aria-labelledby="resultHeading">
-        <h2 id="resultHeading" tabindex="-1">你的参考行程</h2>
-        <div class="result-empty"><span aria-hidden="true">🧭</span><p>还没有方案。完成上面四步后，结果会出现在这里。<br>不确定怎么填？点页面顶部的“机酒示例”。</p></div>
+        <div class="step-head"><h2 id="resultHeading" tabindex="-1">你的参考行程</h2><span id="resultSource" class="pill" hidden></span></div>
         <div class="stats">
-          <div><span>预计总费用</span><strong id="cost">—</strong><small>机票 + 酒店 + 当地花费</small></div>
-          <div><span>跨城交通时间</span><strong id="transport">—</strong><small>门到门，含去机场、候机和中转</small></div>
-          <div><span id="commuteLabel">市内通勤</span><strong id="commute">—</strong><small>酒店往返及景点间的路程</small></div>
-          <div><span id="playLabel">预计净游玩时间</span><strong id="play">—</strong><small>仅统计排入行程的景点停留</small></div>
-          <div><span>旅途疲劳度</span><strong id="fatigue">—</strong><small>早于 8 点出门、晚于 21 点到达、中转、单段超6小时与一晚即走的累计分</small></div>
-          <div><span>最紧的一站</span><strong id="budgetPressure">—</strong><small>该站花费占本站预算的比例（约束：不超过 100%）</small></div>
+          <div><span>预计总费用</span><strong id="cost">—</strong></div>
+          <div><span>跨城交通时间</span><strong id="transport">—</strong></div>
+          <div><span id="commuteLabel">市内通勤</span><strong id="commute">—</strong><small></small></div>
+          <div><span id="playLabel">预计净游玩时间</span><strong id="play">—</strong><small></small></div>
+          <div><span>旅途疲劳度</span><strong id="fatigue">—</strong></div>
+          <div><span>单站最高预算占用率</span><strong id="budgetPressure">—</strong></div>
         </div>
 
         <div id="timeLedger" hidden></div>
-        <p id="pickPrompt" hidden>想看每天能玩多久？<a href="#places">先选想去的景点</a>，再重新生成。</p>
+        <p id="pickPrompt" hidden><a href="#places">选择景点，计算游玩时间 →</a></p>
         <section class="card">
           <div class="title"><h3>可选方案</h3><button id="download" type="button" disabled>导出所选方案</button></div>
-          <p class="tip" id="qualityNote" role="status">点击方案查看详情。标签仅比较本次返回的候选。</p>
+          <details class="help" id="calculationNotes"><summary>计算依据与待核实项</summary><p id="qualityNote" role="status"></p></details>
           <button type="button" id="fixHotelLocation" hidden>核对酒店位置</button>
           <div id="shortcuts" aria-label="按偏好选择方案"></div>
           <div id="plans"></div>
         </section>
 
         <section class="card">
-          <div class="title"><h3>行程详情</h3><button id="animate" type="button" disabled>播放路线</button></div>
+          <div class="title"><h3>行程与路线示意</h3><button id="animate" type="button" disabled>播放路线</button></div>
           <canvas id="map" height="280"></canvas>
-          <p class="tip">路线图只是示意，城市位置不代表真实地理位置。</p>
+
           <div id="timeline" class="empty">你的行程会显示在这里。每段出行都已检查舒适度和时间衔接。</div>
         </section>
 
         <details class="card insights" id="insights">
           <summary>进阶：方案分布与搜索过程</summary>
-          <h3>费用 vs 路上时间</h3>
+          <h3>费用与交通时间</h3>
           <p class="tip">每个点是一套方案，越靠左下越好。橙色是当前选中的方案；预算占用率见方案列表。推荐仅限本次搜索找到的方案。</p>
           <canvas id="pareto" height="220"></canvas>
           <h3>搜索过程 <span id="evaluation" class="muted">尚未运行</span></h3>
@@ -261,11 +282,34 @@
         </details>
       </div>
     </div>
+    </div>
+    <div class="rail">
+      <section class="ticket card" aria-labelledby="ticketTitle">
+        <div class="title"><h2 id="ticketTitle">行程概览</h2><span id="tripSpan"></span></div>
+        <ol id="tripStops" aria-label="往返路线"></ol>
+        <div class="ticket-foot"><div><span>全程预算</span><strong id="tripBudget"></strong></div>
+          <a id="nextStep" class="primary big" href="#places"><span>选择景点</span><svg class="ico"><use href="#ico-arrow"/></svg></a>
+        </div>
+      </section>
+      <section class="shortlist card" aria-label="快捷路线">
+        <h3>快捷路线</h3>
+        <button type="button" id="worldRoute">上海 → 首尔 → 东京<svg class="ico"><use href="#ico-arrow"/></svg></button>
+        <button type="button" id="japanRoute">北京 → 东京 → 大阪<svg class="ico"><use href="#ico-arrow"/></svg></button>
+      </section>
+    </div>
   </div>
-
-  <footer>行间 · 跨城机酒与分站预算规划。价格变化后请更新报价并重新生成。路网时间为规划值，出发前请复核。</footer>
+  <footer>
+    <details><summary>设计与摄影署名</summary>
+      <p>界面参考 <a href="https://github.com/komako-workshop/stringers">Stringers</a> 的 <a href="https://stringers.io/styles/cards/dotted-detour.md">Dotted Detour</a>，由行间适配网页。</p>
+      <p><a href="https://commons.wikimedia.org/wiki/File:Sunset_with_Willow_and_Boats_on_West_Lake.jpg">杭州西湖</a> · Yinweichen · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></p>
+      <p><a href="https://commons.wikimedia.org/wiki/File:Chureito_Pagoda_and_Mount_Fuji_20241022.jpg">富士山与忠灵塔</a> · Supanut Arunoprayote · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+      <p>照片来自 Wikimedia Commons，页面按相框比例裁切展示，照片各自沿用原许可。</p>
+    </details>
+    <a href="extension-privacy.html">隐私与数据</a>
+  </footer>
 </main>
-<script src="international.js?v=compare0112"></script><script src="engine.js?v=compare0112"></script><script src="daily-aco.js?v=compare0112"></script><script src="moea.js?v=compare0112"></script><script src="regions.js?v=compare0112"></script><script src="query-plan.js?v=compare0112"></script><script src="intercity-example.js?v=compare0112"></script><script src="app.js?v=compare0112"></script><script src="domestic.js?v=compare0112"></script><script src="transit.js?v=compare0112"></script><script src="routes.js?v=compare0112"></script><script src="hours.js?v=compare0112"></script><script src="map-base.js?v=compare0112"></script><script src="pick-map.js?v=compare0112"></script><script src="picker.js?v=compare0112"></script><script src="preferences.js?v=compare0112"></script><script src="quote-entry.js?v=compare0112"></script><script src="quote-ingest.js?v=compare0112"></script><script src="extension-compat.js?v=compare0112"></script><script src="extension-client.js?v=compare0112"></script><script src="vision-schema.js?v=compare0112"></script><script src="screenshot-estimates.js?v=compare0112"></script><script src="screenshot-inbox.js?v=compare0112"></script><script src="ui.js?v=compare0112"></script>
-<script src="partner-links.js?v=compare0112"></script><script src="flyai.js?v=compare0112"></script><script src="qunar.js?v=compare0112"></script><script src="compare.js?v=compare0112"></script><script src="quote-paste.js?v=compare0112"></script><script src="compare-ui.js?v=compare0112"></script>
+<script src="international.js?v=paper1213"></script><script src="engine.js?v=paper1213"></script><script src="daily-aco.js?v=paper1213"></script><script src="moea.js?v=paper1213"></script><script src="regions.js?v=paper1213"></script><script src="query-plan.js?v=paper1213"></script><script src="intercity-example.js?v=paper1213"></script><script src="app.js?v=paper1213"></script><script src="domestic.js?v=paper1213"></script><script src="transit.js?v=paper1213"></script><script src="routes.js?v=paper1213"></script><script src="hours.js?v=paper1213"></script><script src="map-base.js?v=paper1213"></script><script src="pick-map.js?v=paper1213"></script><script src="picker.js?v=paper1213"></script><script src="preferences.js?v=paper1213"></script><script src="quote-entry.js?v=paper1213"></script><script src="quote-ingest.js?v=paper1213"></script><script src="extension-compat.js?v=paper1213"></script><script src="extension-client.js?v=paper1213"></script><script src="vision-schema.js?v=paper1213"></script><script src="screenshot-estimates.js?v=paper1213"></script><script src="screenshot-inbox.js?v=paper1213"></script><script src="ui.js?v=paper1213"></script>
+<script src="partner-links.js?v=paper1213"></script><script src="flyai.js?v=paper1213"></script><script src="qunar.js?v=paper1213"></script><script src="compare.js?v=paper1213"></script><script src="quote-paste.js?v=paper1213"></script><script src="compare-ui.js?v=paper1213"></script>
+<script src="journal.js?v=paper1213"></script>
 </body>
 </html>

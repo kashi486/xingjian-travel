@@ -17,8 +17,9 @@ function regionFields(c,home=false){
  const provinces='<optgroup label="境外国家 / 地区">'+optionsFor(countryNames)+'</optgroup><optgroup label="中国大陆">'+optionsFor(Object.keys(TravelRegions.data))+'</optgroup>';
  const names=TravelRegions.cities(province);let cities=names.map(n=>`<option value="${esc(locked&&n===name?c.name:n)}" ${n===name?'selected':''}>${esc(n)}${TravelWorld.city(n)?.manualOnly?' · 手动报价':''}</option>`).join('');
  if(name&&!names.includes(name))cities+=`<option value="${esc(name)}" selected>${esc(name)}（快照城市）</option>`;
- const search=locked?'':`<div class="city-finder"><input type="search" autocomplete="off" placeholder="搜城市、国家或三字码，如 首尔 / SEL" aria-label="${home?'出发地':esc(c.name||'目的地')}城市搜索" data-find-city><div class="city-matches" hidden></div></div>`;
- return `${search}<label>省份 / 国家及地区<select ${home?'id="homeProvince"':`data-region="${esc(c.id)}"`} ${locked?'disabled data-locked="true"':''}><option value="">请选择省份或国家</option>${provinces}</select></label><label>城市<select ${home?'id="homeCity"':`data-city="${esc(c.id)}" data-field="name"`} ${locked?'disabled data-locked="true"':''}><option value="" ${!name?'selected':''}>请选择城市</option>${cities}</select></label>`;
+ const searchId=home?'home-search':'city-search-'+esc(c.id);
+ const search=locked?'':`<div class="city-finder"><label for="${searchId}">搜索城市</label><input id="${searchId}" type="search" autocomplete="off" placeholder="名称或三字码" aria-label="${home?'出发地':esc(c.name||'目的地')}城市搜索" data-find-city><div class="city-matches" hidden></div></div>`;
+ return `<label>省份 / 国家或地区<select ${home?'id="homeProvince"':`data-region="${esc(c.id)}"`} ${locked?'disabled data-locked="true"':''}><option value="">请选择省份或国家</option>${provinces}</select></label><label>${home?'出发城市':'目的城市'}<select ${home?'id="homeCity"':`data-city="${esc(c.id)}" data-field="name"`} ${locked?'disabled data-locked="true"':''}><option value="" ${!name?'selected':''}>请选择城市</option>${cities}</select></label>${search}`;
 }
 // Keep the original selects as the single source of truth for the map and quote panels.
 const regionRoot=document.querySelector('aside');
@@ -34,7 +35,7 @@ regionRoot.addEventListener('input',e=>{
 });
 regionRoot.addEventListener('keydown',e=>{
  const parent=e.target.closest('.city-finder');if(!parent)return;
- const input=parent.firstElementChild,box=input.nextElementSibling;
+ const input=parent.querySelector('input'),box=input.nextElementSibling;
  const options=[...box.querySelectorAll('button')];
  if(e.key==='Escape'){box.hidden=true;input.focus()}
  if(e.key==='Enter'&&e.target===input&&!box.hidden){e.preventDefault();options[0]?.click()}
@@ -75,7 +76,7 @@ function worldHint(){
    const m=Math.abs(offset);
    return `${s.name} UTC${offset<0?'−':'+'}${Math.floor(m/60)}${m%60?':'+String(m%60).padStart(2,'0'):''}`;
   });
-  hint.textContent=times.join(' → ')+'。按当地日期填写起降和住宿。境外首程以“最早出发”日查票，过夜航班请把到达日设为当地落地日。预算和报价均为人民币。'+
+  hint.textContent=times.join(' → ')+'。按当地日期填写，费用用人民币。'+
    (manual.length?manual.map(s=>s.name).join('、')+' 需要手动录入实际机票和酒店报价。':'');
  }
  if(snapshot.mode==='demo'){
@@ -117,7 +118,7 @@ function localFlightText(leg){
 }
 function rules(){
  worldHint();
- $('cityRules').innerHTML=stations.map((c,i)=>`<div class="city"><div class="title"><b>第 ${i+1} 站</b><button class="remove-city" data-remove="${esc(c.id)}" ${stations.length<=1?'disabled':''}>删除</button></div><div class="two region-select">${regionFields(c)}</div><div class="two"><label>到达<input data-city="${esc(c.id)}" data-field="arrivalDate" type="date" value="${c.arrivalDate}"></label><label>离开<input data-city="${esc(c.id)}" data-field="departureDate" type="date" value="${c.departureDate}"></label><label>当地花费 (元)<input data-city="${esc(c.id)}" data-field="expectedLocalSpend" type="number" min="0" step="0.01" value="${esc(c.expectedLocalSpend??TravelGA.legacyLocalSpend(snapshot,c.id))}"></label><label>本站预算 (元)<input data-city="${esc(c.id)}" data-field="budget" type="number" min="0.01" step="0.01" value="${esc(c.budget)}"></label><label>可推迟 (天)<input data-city="${esc(c.id)}" data-field="flex" type="number" min="0" max="7" value="${c.flex}"></label></div><div class="three"><label>住几晚<input value="${Math.max(0,(Date.parse(c.departureDate)-Date.parse(c.arrivalDate))/86400000)||0}" readonly></label><label>最少可用 (小时)<input data-city="${esc(c.id)}" data-field="play" type="number" min="0" value="${c.play}"></label></div></div>`).join('');
+ $('cityRules').innerHTML=stations.map((c,i)=>`<div class="city"><div class="title"><b><span class="stop-num">${i+1}</span>${esc(c.name||"选择城市")}</b><button class="remove-city" data-remove="${esc(c.id)}" ${stations.length<=1?'disabled':''}>删除</button></div><div class="two region-select">${regionFields(c)}</div><div class="two"><label>到达日期<input data-city="${esc(c.id)}" data-field="arrivalDate" type="date" value="${c.arrivalDate}"></label><label>离开日期<input data-city="${esc(c.id)}" data-field="departureDate" type="date" value="${c.departureDate}"></label><label>住宿晚数<input value="${Math.max(0,(Date.parse(c.departureDate)-Date.parse(c.arrivalDate))/86400000)||0}" readonly></label></div><div class="three"><label>当地花费（元）<input data-city="${esc(c.id)}" data-field="expectedLocalSpend" type="number" min="0" step="0.01" value="${esc(c.expectedLocalSpend??TravelGA.legacyLocalSpend(snapshot,c.id))}"></label><label>本站预算（元）<input data-city="${esc(c.id)}" data-field="budget" type="number" min="0.01" step="0.01" value="${esc(c.budget)}"></label><label>可推迟（天）<input data-city="${esc(c.id)}" data-field="flex" type="number" min="0" max="7" value="${c.flex}"></label><label>最少可用（小时）<input data-city="${esc(c.id)}" data-field="play" type="number" min="0" value="${c.play}"></label></div></div>`).join('');
  $('addCity').disabled=stations.length>=8;window.dispatchEvent(new Event('travel-config-change'));
 }
 function station(id,name,i){return {id,name,arrivalDate:addDays($('start').value,i*2),departureDate:addDays($('start').value,i*2+2),budget:5000,expectedLocalSpend:TravelGA.legacyLocalSpend(snapshot,id),flex:2,play:12};}
@@ -143,15 +144,15 @@ function invalidate(){if(busy)return;window.dispatchEvent(new Event('travel-plan
 function config(){collect();let c={home:$('home').value,start:$('start').value,end:$('end').value,mode:$('mode').value,cities:{},flex:Math.max(...stations.map(s=>s.flex))};for(const key of ['budget','leave','arrive','rest','connections','ground','buffer','population','generations','seed'])c[key]=Number($(key).value);for(const st of stations){const nights=(Date.parse(st.departureDate)-Date.parse(st.arrivalDate))/86400000;c.cities[st.id]={...st,min:nights,max:nights};}return travelPreferences(c);}
 function canvas(id){const el=$(id),w=el.clientWidth,h=Number(el.dataset.logicalHeight||el.getAttribute('height')),dpr=devicePixelRatio||1;el.dataset.logicalHeight=String(h);el.style.height=h+'px';el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);const ctx=el.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);return {ctx,w,h};}
 function drawMap(position=null){const {ctx,w,h}=canvas('map'),cities=(result?.pricing||snapshot).cities.filter(c=>c.id===$('home').value||stations.some(s=>s.id===c.id));const xs=cities.map(c=>c.x),ys=cities.map(c=>c.y);const minx=Math.min(...xs),miny=Math.min(...ys),sx=Math.max(...xs)-minx||1,sy=Math.max(...ys)-miny||1;const xy=c=>[45+(c.x-minx)/sx*(w-90),40+(c.y-miny)/sy*(h-80)],lookup=Object.fromEntries(cities.map(c=>[c.id,c]));let nodes=[];
- if(result&&result.plans.length){const p=result.plans[selected];nodes=[result.config.home,...p.g.route,result.config.home].map(id=>lookup[id]);ctx.strokeStyle='#668a70';ctx.lineWidth=2;ctx.beginPath();nodes.forEach((c,i)=>{const [x,y]=xy(c);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
- for(const c of cities){const [x,y]=xy(c);ctx.fillStyle=c.id===$('home').value?'#b3834a':'#386952';ctx.beginPath();ctx.arc(x,y,6,0,7);ctx.fill();ctx.font='12px sans-serif';ctx.fillText(c.name,x+10,y-10);}
+ if(result&&result.plans.length){const p=result.plans[selected];nodes=[result.config.home,...p.g.route,result.config.home].map(id=>lookup[id]);ctx.strokeStyle='#c5584f';ctx.lineWidth=2;ctx.beginPath();nodes.forEach((c,i)=>{const [x,y]=xy(c);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
+ for(const c of cities){const [x,y]=xy(c);ctx.fillStyle=c.id===$('home').value?'#b3834a':'#397a9f';ctx.beginPath();ctx.arc(x,y,6,0,7);ctx.fill();ctx.font='600 16px sans-serif';ctx.fillText(c.name,Math.max(5,Math.min(x+10,w-ctx.measureText(c.name).width-6)),y-10,w-10);}
  if(position!==null&&nodes.length){const index=Math.min(Math.floor(position),nodes.length-2),t=position-index;const a=xy(nodes[index]),b=xy(nodes[index+1]);ctx.fillStyle='#e08e41';ctx.beginPath();ctx.arc(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,6,0,7);ctx.fill();}
 }
-function drawCharts(){for(const id of ['curve','pareto']){const {ctx,w,h}=canvas(id);ctx.strokeStyle='#dce4d8';ctx.beginPath();ctx.moveTo(55,15);ctx.lineTo(55,h-35);ctx.lineTo(w-15,h-35);ctx.stroke();ctx.font='11px sans-serif';ctx.fillStyle='#7b8c7a';ctx.fillText(id==='curve'?'费用 / 元':'交通耗时 / 小时',8,12);ctx.fillText(id==='curve'?'迭代代数':'费用 / 元',w-80,h-8);if(!result||!result.plans.length)continue;
+function drawCharts(){for(const id of ['curve','pareto']){const {ctx,w,h}=canvas(id);ctx.strokeStyle='#dce4d8';ctx.beginPath();ctx.moveTo(55,15);ctx.lineTo(55,h-35);ctx.lineTo(w-15,h-35);ctx.stroke();ctx.font='15px sans-serif';ctx.fillStyle='#486676';ctx.fillText(id==='curve'?'费用 / 元':'交通耗时 / 小时',8,15);ctx.fillText(id==='curve'?'迭代代数':'费用 / 元',w-80,h-8);if(!result||!result.plans.length)continue;
  const data=id==='curve'?result.history.filter(p=>p.best!==null).map(p=>[p.generation,p.best]):result.plans.map(p=>[p.v.cost,p.v.transport]);if(!data.length)continue;
  const minx=id==='curve'?0:Math.min(...data.map(p=>p[0])),maxx=Math.max(...data.map(p=>p[0]),minx+1),miny=Math.min(...data.map(p=>p[1])),maxy=Math.max(...data.map(p=>p[1]),miny+1);const point=p=>[55+(p[0]-minx)/(maxx-minx)*(w-80),h-40-(p[1]-miny)/(maxy-miny)*(h-65)];
  ctx.fillText(miny.toFixed(0),4,h-36);ctx.fillText(maxy.toFixed(0),4,30);ctx.fillText(minx.toFixed(0),55,h-17);ctx.fillText(maxx.toFixed(0),w-45,h-17);
- if(id==='curve'){ctx.strokeStyle='#487d5d';ctx.lineWidth=2;ctx.beginPath();data.forEach((p,i)=>{const [x,y]=point(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}else data.forEach((p,i)=>{const [x,y]=point(p);ctx.fillStyle=i===selected?'#be8445':'#90ad89';ctx.beginPath();ctx.arc(x,y,i===selected?7:4,0,7);ctx.fill();});}}
+ if(id==='curve'){ctx.strokeStyle='#397a9f';ctx.lineWidth=2;ctx.beginPath();data.forEach((p,i)=>{const [x,y]=point(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}else data.forEach((p,i)=>{const [x,y]=point(p);ctx.fillStyle=i===selected?'#be8445':'#90ad89';ctx.beginPath();ctx.arc(x,y,i===selected?7:4,0,7);ctx.fill();});}}
 function revealResult(){const section=$('itineraryResult');$('resultHeading').focus({preventScroll:true});section.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
 $('viewResult').onclick=revealResult;
 const percent=value=>(value*100).toFixed(1)+'%';
@@ -308,7 +309,15 @@ $('cityRules').addEventListener('change',e=>{
  if(e.target.dataset.region){collect();const st=stations.find(s=>s.id===e.target.dataset.region);st.province=e.target.value;st.name='';rules();}
  else if(['arrivalDate','departureDate','name'].includes(e.target.dataset.field)){collect();rules();}
 });
-document.querySelector('aside').addEventListener('change',e=>{if(!busy&&!e.target.matches('[data-find-city]')){invalidate();$('status').textContent='设置已更新，请重新搜索。';}});
+function invalidateSetup(){
+ invalidate();
+ $('status').textContent='设置已更新，请重新搜索。';
+}
+// Clear the previous result while editing. Waiting for blur can move the Run button mid-click.
+$('setup').addEventListener('input',e=>{
+ if(!busy&&result&&e.target.matches('input[type=number]'))invalidateSetup();
+});
+$('setup').addEventListener('change',e=>{if(!busy&&!e.target.matches('[data-find-city]'))invalidateSetup();});
 $('plans').onclick=e=>{const b=e.target.closest('[data-plan]');if(b)choose(Number(b.dataset.plan));};
 $('animate').onclick=()=>{cancelAnimationFrame(animation);const begin=performance.now(),segments=result.plans[selected].g.route.length+1;function tick(t){const p=Math.min((t-begin)/1500,segments-.00001);drawMap(p);if(p<segments-.00001)animation=requestAnimationFrame(tick);}animation=requestAnimationFrame(tick);};
 $('demo').onclick=()=>{Picker.reset();if(snapshot.fixture)$('budget').value=14000;snapshot=freshDemo();setup();$('status').textContent='已恢复合成演示数据。';};$('exportData').onclick=()=>download('travel-snapshot-template.json',snapshot);

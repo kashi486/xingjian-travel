@@ -91,7 +91,7 @@ const Picker=(()=>{
   if(city&&demo){
    const p=bases.get(name);
    if(p)base.append('示例住宿点 · '+p.name+' ',button('取消',()=>{bases.delete(name);changed()}));
-   else base.textContent=spots.length?'示例酒店位置为模拟值。搜索酒店可指定实际出发点。':'请搜索酒店，指定示例住宿点。';
+   else base.textContent=spots.length?'示例住宿点 · 模拟位置':'请搜索酒店，指定示例住宿点。';
   }
   const total=list.reduce((sum,r)=>sum+(val(r,'minutes').valueAsNumber||0),0);
   $('visitCount').textContent=list.length?'已选 '+list.length+' 个景点 · 计划 '+total+' 分钟':'尚未选择景点';

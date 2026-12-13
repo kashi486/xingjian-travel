@@ -63,7 +63,10 @@ function ledger(v){
  box.innerHTML='<b>各站可用时段合计 '+spanText(v.availablePlay*60)+'</b><div class="strip" aria-hidden="true">'+entries.map(([,n,color])=>'<span style="flex:'+n+';background:'+color+'"></span>').join('')+'</div><div class="keys">'+entries.map(([name,n,color])=>'<span><i style="background:'+color+'"></i>'+name+' '+spanText(n)+'</span>').join('')+'</div>';
 }
 function showChoices(r,labels,selectedIndex){
- const notes=[r.config.mode==='single'?'仅展示本次搜索发现的最低价方案。':'标签仅比较本次候选。综合折中按各项归一化后距理想点最近选取。'];
+ const notes=[r.config.mode==='single'?'本次最低价方案。':'标签仅比较本次候选。综合折中按各项归一化后距理想点最近选取。'];
+ const source=$('resultSource');
+ source.textContent=r.pricing.mode==='demo'?'示例价格':r.pricing.estimated?'估算价格':'';
+ source.hidden=!source.textContent;
  const v=r.plans[selectedIndex].v,route=r.config.routing;
  Picker.showDates(v.stays);
  ledger(v);
@@ -82,7 +85,7 @@ function showChoices(r,labels,selectedIndex){
  $('commuteLabel').textContent=partial?'已选城市通勤':'市内通勤';
  if(partial)$('playLabel').textContent='已选城市净游玩';
  if(v.commuteKnown&&r.pricing.mode==='demo')$('commute').nextElementSibling.textContent+=' · 示例住宿';
- if(!r.config.visits.length&&!pending)notes.push('尚未选择景点，通勤和净游玩待核实。只比较各站 9 至 20 时之间的可用时段。');
+ if(!r.config.visits.length&&!pending)notes.push('未选景点，通勤和净游玩待核实。仅比较 9 至 20 时的可用时段。');
  else if(r.config.visits.length){
   if(route.fallback)notes.push(route.fallback);
   notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.mode==='transit'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source!=='offline'?(route.source==='AMap'?'高德 · ':'OSRM · ')+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
@@ -94,8 +97,9 @@ function showChoices(r,labels,selectedIndex){
   if(v.unplannedCities.length)notes.push(v.unplannedCities.join('、')+(pending?' 未排景点':' 未选景点')+'，时段计入未安排，通勤和净游玩仅汇总其他城市。');
   if(r.config.excludedHotels)notes.push('已排除未定位的酒店。可在第 4 步补充位置后重新比较。');
  }
- if(r.pricing.mode==='demo')notes.push('机酒报价为演示数据，未指定住宿点时使用模拟酒店坐标。');
+ if(r.pricing.mode==='demo')notes.push('机酒价格为示例，未指定酒店时使用模拟坐标。');
  $('qualityNote').textContent=notes.join(' ');
+ if(pending||r.config.excludedHotels||route?.fallback)$('calculationNotes').open=true;
  const bar=$('shortcuts');bar.replaceChildren();
  for(const [i,items] of labels)for(const item of items){
   const b=document.createElement('button');b.type='button';b.textContent=item;
@@ -105,6 +109,8 @@ function showChoices(r,labels,selectedIndex){
 window.addEventListener('travel-plan-cleared',()=>{
  Picker.showDates();
  $('fixHotelLocation').hidden=true;
+ $('resultSource').hidden=true;
+ $('calculationNotes').open=false;
  $('timeLedger').hidden=$('pickPrompt').hidden=true;$('shortcuts').replaceChildren();$('qualityNote').textContent='请生成新方案。';routeHint();
 });
 
