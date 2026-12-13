@@ -18,46 +18,132 @@ function regionFields(c,home=false){
  const names=TravelRegions.cities(province);let cities=names.map(n=>`<option value="${esc(locked&&n===name?c.name:n)}" ${n===name?'selected':''}>${esc(n)}${TravelWorld.city(n)?.manualOnly?' · 手动报价':''}</option>`).join('');
  if(name&&!names.includes(name))cities+=`<option value="${esc(name)}" selected>${esc(name)}（快照城市）</option>`;
  const searchId=home?'home-search':'city-search-'+esc(c.id);
- const search=locked?'':`<div class="city-finder"><label for="${searchId}">搜索城市</label><input id="${searchId}" type="search" autocomplete="off" placeholder="名称或三字码" aria-label="${home?'出发地':esc(c.name||'目的地')}城市搜索" data-find-city><div class="city-matches" hidden></div></div>`;
- return `<label>省份 / 国家或地区<select ${home?'id="homeProvince"':`data-region="${esc(c.id)}"`} ${locked?'disabled data-locked="true"':''}><option value="">请选择省份或国家</option>${provinces}</select></label><label>${home?'出发城市':'目的城市'}<select ${home?'id="homeCity"':`data-city="${esc(c.id)}" data-field="name"`} ${locked?'disabled data-locked="true"':''}><option value="" ${!name?'selected':''}>请选择城市</option>${cities}</select></label>${search}`;
+ const subject=home?'出发地':esc(c.name||'目的地');
+ const locationMenu=`<select ${home?'id="homeProvince"':`data-region="${esc(c.id)}"`} aria-label="${subject}省份或国家列表" ${locked?'disabled data-locked="true"':''}><option value="">请选择省份或国家</option>${provinces}</select>`;
+ const region=locked?`<label>省份 / 国家或地区${locationMenu}</label>`:
+  `<div class="city-finder">
+    <label for="${searchId}">搜索省份、国家或城市</label>
+    <div class="region-control">
+     <input id="${searchId}" type="search" value="${esc(province)}" autocomplete="off" spellcheck="false" maxlength="100"
+      role="combobox" aria-label="${subject}省份、国家或城市搜索" aria-autocomplete="list" aria-expanded="false"
+      aria-controls="${searchId}-options" placeholder="地名、拼音或三字码" data-find-city>
+     ${locationMenu}
+    </div>
+    <div id="${searchId}-options" class="city-matches" role="listbox" aria-label="匹配的地区与城市" hidden></div>
+   </div>`;
+ return `${region}<label>${home?'出发城市':'目的城市'}<select ${home?'id="homeCity"':`data-city="${esc(c.id)}" data-field="name"`} ${locked?'disabled data-locked="true"':''}><option value="" ${!name?'selected':''}>请选择城市</option>${cities}</select></label>`;
 }
-// Keep the original selects as the single source of truth for the map and quote panels.
-const regionRoot=document.querySelector('aside');
+// The two native selects hold the committed route. Typing only changes the temporary suggestions.
+const regionRoot=$('setup');
+function closeFinder(field){
+ const parent=field.closest('.city-finder'),box=parent.querySelector('.city-matches');
+ field.value=parent.querySelector('select').value;
+ field.setAttribute('aria-expanded','false');
+ field.removeAttribute('aria-activedescendant');
+ box.hidden=true;box.replaceChildren();
+}
+function showMatches(field){
+ const parent=field.closest('.city-finder'),box=parent.querySelector('.city-matches');
+ const term=field.value.trim(),current=parent.querySelector('select').value;
+ const {cities,regions,cityFirst}=TravelRegions.suggest(term||current);
+ const options=[];
+ function option(kind,value,detail){
+  options.push(`<button type="button" role="option" id="${esc(box.id)}-${options.length}" tabindex="-1" aria-selected="false" data-found-${kind}="${esc(value)}"><span>${esc(value)}</span><span>${esc(detail)}</span></button>`);
+ }
+ function regionOptions(){
+  for(const area of regions){
+   const names=TravelRegions.cities(area);
+   if(names.length===1&&cities.some(x=>x.province===area))continue;
+   option('region',area,names.length+' 座城市');
+  }
+ }
+ if(term&&!cityFirst)regionOptions();
+ for(const {city,province} of cities){
+  const code=TravelQuery.city(city)?.code?.toUpperCase();
+  const extra=TravelWorld.city(city)?.manualOnly?'手动报价':code;
+  option('city',city,province+(extra?' · '+extra:''));
+ }
+ if(term&&cityFirst)regionOptions();
+ if(!term&&!current){
+  for(const area of [...Object.keys(TravelRegions.data),...countryNames])option('region',area,TravelRegions.cities(area).length+' 座城市');
+ }
+ box.innerHTML=options.join('')||'<p role="status">没有匹配的城市或地区</p>';
+ const rect=field.getBoundingClientRect();
+ box.classList.toggle('above',rect.bottom+210>innerHeight&&rect.top>360);
+ box.hidden=false;box.scrollTop=0;
+ field.setAttribute('aria-expanded','true');
+ field.removeAttribute('aria-activedescendant');
+}
+function startFinder(field){
+ field.value='';
+ showMatches(field);
+}
+regionRoot.addEventListener('focusin',e=>{
+ if(e.target.matches('[data-find-city]'))startFinder(e.target);
+});
+regionRoot.addEventListener('focusout',e=>{
+ if(e.target.matches('[data-find-city]'))closeFinder(e.target);
+});
+// Do not let a draft search trigger quote refreshes or invalidate a generated plan.
+regionRoot.addEventListener('change',e=>{
+ if(e.target.matches('[data-find-city]'))e.stopPropagation();
+},true);
 regionRoot.addEventListener('input',e=>{
- if(!e.target.matches('[data-find-city]'))return;
- const field=e.target,box=field.nextElementSibling,items=TravelRegions.search(field.value);
- box.hidden=!field.value.trim();
- box.innerHTML=items.map(({city,province})=>{
-  const info=TravelWorld.city(city);
-  const code=info?.manualOnly?'手动报价':(info?.code||'').toUpperCase();
-  return `<button type="button" data-found-city="${esc(city)}"><span>${esc(city)}</span><small>${esc(province)} ${esc(code)}</small></button>`;
- }).join('')||'<p>没有匹配城市，请换用中文、英文名或城市三字码。</p>';
+ if(e.target.matches('[data-find-city]')&&!e.isComposing)showMatches(e.target);
+});
+regionRoot.addEventListener('compositionend',e=>{
+ if(e.target.matches('[data-find-city]')&&e.target===document.activeElement)showMatches(e.target);
 });
 regionRoot.addEventListener('keydown',e=>{
- const parent=e.target.closest('.city-finder');if(!parent)return;
- const input=parent.querySelector('input'),box=input.nextElementSibling;
- const options=[...box.querySelectorAll('button')];
- if(e.key==='Escape'){box.hidden=true;input.focus()}
- if(e.key==='Enter'&&e.target===input&&!box.hidden){e.preventDefault();options[0]?.click()}
- if(['ArrowDown','ArrowUp'].includes(e.key)&&options.length){
-  e.preventDefault();box.hidden=false;
-  const i=options.indexOf(e.target)+(e.key==='ArrowDown'?1:-1);
-  (i<0?input:options[Math.min(i,options.length-1)]).focus();
+ const field=e.target;
+ if(!field.matches('[data-find-city]')||e.isComposing||e.keyCode===229)return;
+ const box=field.closest('.city-finder').querySelector('.city-matches');
+ if(e.key==='Escape'){
+  e.preventDefault();closeFinder(field);field.select();return;
  }
+ if(e.key==='Enter'&&!box.hidden){
+  e.preventDefault();(box.querySelector('[aria-selected=true]')||box.querySelector('button'))?.click();return;
+ }
+ if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+ e.preventDefault();
+ if(box.hidden)startFinder(field);
+ const options=box.querySelectorAll('button');
+ if(!options.length)return;
+ const selected=box.querySelector('[aria-selected=true]');
+ const i=selected?Array.prototype.indexOf.call(options,selected):e.key==='ArrowDown'?-1:0;
+ const option=options[(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length];
+ selected?.setAttribute('aria-selected','false');
+ option.setAttribute('aria-selected','true');
+ field.setAttribute('aria-activedescendant',option.id);
+ option.scrollIntoView({block:'nearest',behavior:'instant'});
 });
-document.addEventListener('click',e=>{
- for(const box of document.querySelectorAll('.city-matches:not([hidden])'))if(!box.parentElement.contains(e.target))box.hidden=true;
+// Keep focus on the combobox until the option click, including taps on mobile.
+regionRoot.addEventListener('mousedown',e=>{
+ if(e.target.closest('.city-matches'))e.preventDefault();
 });
 regionRoot.addEventListener('click',e=>{
- const match=e.target.closest('[data-found-city]');if(!match||busy||extBusy)return;
- const {city,province}=TravelRegions.find(match.dataset.foundCity),holder=match.closest('.two');
- const id=holder.querySelector('[data-region]')?.dataset.region;
- const index=stations.findIndex(s=>s.id===id);
- const getSelect=()=>index===-1?$('homeCity'):document.querySelectorAll('[data-field="name"]')[index];
- collect();
- if(index===-1){$('homeName').value=city;homeRegion(province);worldHint()}
- else {Object.assign(stations[index],{name:city,province});rules()}
- getSelect().dispatchEvent(new Event('change',{bubbles:true}));
+ if(e.target.matches('[data-find-city]')&&e.target.getAttribute('aria-expanded')==='false')startFinder(e.target);
+ const match=e.target.closest('[data-found-city],[data-found-region]');
+ if(!match||busy||extBusy)return;
+ const holder=match.closest('.two'),menu=holder.querySelector('.region-control select');
+ const home=menu.id==='homeProvince',index=stations.findIndex(s=>s.id===menu.dataset.region);
+ if(menu.disabled||(!home&&index<0))return;
+ const getSelect=()=>home?$('homeCity'):document.querySelectorAll('[data-field="name"]')[index];
+ closeFinder(holder.querySelector('[data-find-city]'));
+ if(match.dataset.foundRegion){
+  if(menu.value!==match.dataset.foundRegion){
+   menu.value=match.dataset.foundRegion;
+   menu.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+ }else{
+  const {city,province}=TravelRegions.find(match.dataset.foundCity);
+  if(getSelect().value!==city){
+   collect();
+   if(home){$('homeName').value=city;homeRegion(province);}
+   else{Object.assign(stations[index],{name:city,province});rules();}
+   getSelect().dispatchEvent(new Event('change',{bubbles:true}));
+  }
+ }
  getSelect()?.focus({preventScroll:true});
 });
 function homeRegion(province=''){$('homeRegion').innerHTML=regionFields({id:$('home').value,name:$('homeName').value,province},true);}
