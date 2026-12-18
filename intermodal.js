@@ -327,7 +327,7 @@ function add(entries){
   records.push({row,enabled:true});
  }
  changed();$('imConfirm').checked=false;
- notice('已核对 '+prepared.length+' 条记录。同一来源的重复班次只保留最新报价。请补齐其他路段与住宿，再生成方案。');
+ notice('已核对 '+prepared.length+' 条记录。同一来源的重复班次只保留最新报价。可与其他路段和住宿报价一起生成方案。');
 }
 form.onsubmit=e=>{
  e.preventDefault();

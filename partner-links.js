@@ -10,6 +10,14 @@
  const cities=new Set(('ANK BFS BHZ BJS BKK BRU BUE BUH CHI CTU DFW DKR DXB HOU IEV IST JKT JNB JOG '+
    'LON MEL MIL MOW NGO NYC OSA OSL PAR REK RIO ROM SAO SEL SHA SIA SLU SPK STO TPE TYO WAS YMQ YTO').split(' '));
  const uncertain=new Set(['EJN','AHJ','XRQ','WZQ']);
+ // Provider IDs verified on the two public city pages' own search links on
+ // 2026-12-18. Keys are display names, not airports or Ctrip city numbers.
+ // Never infer a missing ID from another site's catalog.
+ const destinations=new Map([
+  ['杭州',{booking:-1908366,agoda:14892}],
+  ['东京',{booking:-246227,agoda:5085}],
+  ['大阪',{booking:-240905,agoda:9590}]
+ ]);
  function linkTo(url,params,prefilled,note){
   const dest=new URL(url);
   for(const [key,value] of Object.entries(params))dest.searchParams.set(key,String(value));
@@ -24,6 +32,14 @@
  function city(name){
   if(typeof name!=='string'||!name.trim()||name.length>120||/[\x00-\x1f\x7f]/.test(name))throw Error('请确认查价城市');
   return name.trim();
+ }
+ function conditions(t){
+  if(t?.type==='flight')return city(t.fromName)+' → '+city(t.toName)+' · '+date(t.date)+' · 单程直飞 · 1 位成人 · 人民币含税总价';
+  if(t?.type!=='hotel')throw Error('请先选择机票或酒店');
+  const checkin=date(t.checkIn),checkout=date(t.checkOut);
+  if(checkin>=checkout)throw Error('退房日应晚于入住日');
+  const nights=(Date.parse(checkout)-Date.parse(checkin))/86400000;
+  return city(t.cityName)+' · '+checkin+' 入住，'+checkout+' 退房 · '+nights+' 晚 · 1 位成人 · 1 间房 · 人民币含税总价';
  }
  function endpoint(name,code){
   if(typeof code!=='string'||!/^[a-zA-Z]{3}$/.test(code))return null;
@@ -62,15 +78,19 @@
   const name=city(t.cityName),checkin=date(t.checkIn),checkout=date(t.checkOut);
   if(checkin>=checkout)throw Error('退房日应晚于入住日');
   if(provider==='fliggy')return linkTo('https://www.fliggy.com/',{tab:'hotel'},false,'请在酒店页选择城市和入住、退房日期，查询 1 位成人、1 间房。');
-  // Provider city IDs are unrelated. Let the traveller verify the text match.
+  const destination=destinations.get(name);
   const place=world()?.city(name);
   const region=place?.iso&&countries?.of(place.iso);
   const text=place?.english&&region?place.english+', '+region:name;
-  if(provider==='booking')return linkTo('https://www.booking.com/searchresults.html',{ss:text,checkin,checkout,
-   group_adults:1,no_rooms:1,group_children:0,selected_currency:'CNY'},true,'请核对城市、日期、人数和到店税费，按 1 间房整段金额录入。');
-  return linkTo('https://www.agoda.com/',{textToSearch:text,checkIn:checkin,checkOut:checkout,
-   los:(Date.parse(checkout)-Date.parse(checkin))/86400000,rooms:1,adults:1,children:0,currencyCode:'CNY'},true,
-   '请确认下拉列表中的城市和日期，再点搜索，核对整段住宿及税费。');
+  const note='请核对'+name+'、'+checkin+' 至 '+checkout+'、1 人 1 间及人民币金额。';
+  if(provider==='booking')return linkTo('https://www.booking.com/searchresults.zh-cn.html',{
+   ss:text,...(destination?{dest_id:destination.booking,dest_type:'city'}:{}),checkin,checkout,
+   group_adults:1,no_rooms:1,group_children:0,selected_currency:'CNY'},true,
+   '若跳到城市页，需在日历重选日期。'+note);
+  return linkTo(destination?'https://www.agoda.com/zh-cn/search':'https://www.agoda.com/zh-cn/',{
+   ...(destination?{city:destination.agoda}:{}),textToSearch:destination?name:text,checkIn:checkin,checkOut:checkout,
+   los:(Date.parse(checkout)-Date.parse(checkin))/86400000,rooms:1,adults:1,children:0,currency:'CNY',currencyCode:'CNY'},
+   !!destination,(destination?'若目的地为空，请重新选择城市。':'请在酒店搜索框选择城市并设置日期。')+note);
  }
  function link(provider,task){
   if(!['fliggy','booking','agoda'].includes(provider))throw Error('不支持的查价平台');
@@ -78,6 +98,6 @@
   if(task?.type==='hotel')return hotel(provider,task);
   throw Error('请先选择机票或酒店');
  }
- const api=Object.freeze({link});
+ const api=Object.freeze({link,conditions});
  if(node)module.exports=api;else root.TravelPartnerLinks=api;
 })(globalThis);

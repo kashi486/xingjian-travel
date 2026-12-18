@@ -184,7 +184,12 @@ function priceAvailability(context) {
     planError || (report.missing.length?'缺少有效截图：'+report.missing.join('、'):'');
   let strictReason='', referenceReady=false;
   if(autoQuoteGate && !['ready','incomplete'].includes(autoQuoteGate.state)){
-    strictReason='查询尚未完成，请先完成查询。';
+    strictReason={
+      failed:'上次查询失败，请重试或补录报价。',
+      cancelled:'上次查询已取消，请重新查询或手动录入报价。',
+      stale:'行程或日期已变化，请重新查询。',
+      paused:'查询已暂停，请完成登录或验证后继续，也可取消本次查询。'
+    }[autoQuoteGate.state]||'查询仍在进行，请等待完成或取消本次查询。';
   }else if(!automatic){
     strictReason='尚未采集本行程的完整含税报价。';
   }else if(automatic.automaticSignature!==extSignature()){
@@ -206,13 +211,16 @@ function reportPrices(context,state,source='',pricing=null,message='') {
   if (sent) {
     const badge=$('modeBadge'),description=$('source');
     badge.dataset.previous=badge.textContent;description.dataset.previous=description.textContent;
-    badge.dataset.runLabel=pricing.internationalFare?'境外机酒参考价':used?'截图起价估算':sourceNames[source];
+    badge.dataset.runLabel=pricing.comparison&&pricing.estimated?'多平台比价 · 含未核参考价':
+      pricing.internationalFare?'境外机酒参考价':used?'截图起价估算':sourceNames[source];
     badge.textContent=badge.dataset.runLabel;
     description.textContent='本次费用依据：'+pricing.source+' ｜采集时间：'+pricing.capturedAt+
       (used?' ｜航班按单人展示价，酒店按单间整段总价或每晚价乘以晚数估算，税费以记录为准。':'');
   }
   const sourceLabel=source==='compare'?pricing?.source:sourceNames[source]+' · '+pricing?.source;
-  summary.textContent=sent ? '本次计算使用：'+sourceLabel+' · 航班 '+pricing.flights.length+
+  const surface=sent?pricing.flights.filter(row=>['highspeed','rail','bus'].includes(row.mode)).length:0;
+  summary.textContent=sent ? '本次计算使用：'+sourceLabel+' · 航班 '+(pricing.flights.length-surface)+
+    (surface?' 条、城际车票 '+surface:'')+
     ' 条、整段住宿 '+(pricing.hotelStays||[]).length+' 条、逐晚住宿 '+pricing.hotels.length+' 条。当地费用按各站填写的预计当地支出计算。' :
     state==='blocked'?'':'尚未计算。';
   const report=context?.report;

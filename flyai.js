@@ -32,6 +32,26 @@ function sameCity(code,name,knownCode,knownName) {
   if(knownCode&&code)return clean(code).toUpperCase()===clean(knownCode).toUpperCase();
   return Boolean(normalize(name)) && normalize(name)===normalize(knownName);
 }
+// The extension only transports station evidence. The website knows which
+// airports belong to each market and can check the code, name and terminal.
+function airports(task,draft) {
+  if(task?.type!=='flight'||!draft)return {};
+  const directory=typeof module==='object'&&module.exports?require('./airports.js'):root.TravelAirports;
+  if(!directory)return {};
+  const result={};
+  // Versions through 0.13 send only the two station names in the first field.
+  // A single name does not establish whether this is arrival or departure.
+  const names=clean(draft.subtitle,300).split(' · ')[0].split(' → ');
+  for(const [side,key,index] of [['from','originAirport',0],['to','destinationAirport',1]]){
+    const name=draft[key+'Name']??(names.length===2?names[index]:undefined);
+    const evidence={[key]:draft[key],[key+'Code']:draft[key+'Code'],[key+'Name']:name};
+    const airport=directory.resolve(evidence,side,task[side+'Name']);
+    if(!airport)continue;
+    result[key]=airport.code;
+    result[key+'Name']=[airport.name,airport.terminal].filter(Boolean).join(' ');
+  }
+  return result;
+}
 function flight(t,row) {
   if(!Array.isArray(row?.journeys)||row.journeys.length!==1)return;
   const j=row.journeys[0];
@@ -45,9 +65,12 @@ function flight(t,row) {
     (t.arrivalDate&&t.arrivalDate!==d)||(t.returnBy&&d>t.returnBy)||!/[A-Z]/.test(number)||!/^[A-Z0-9]{2}\d{1,5}[A-Z]?$/.test(number))return;
   if(s.seatClassName&&s.seatClassName!=='经济舱')return;
   const price=amount(row,row.ticketPrice);
-  const route=[clean(s.depStationName,36),clean(s.arrStationName,36)].filter(Boolean).join(' → ');
+  const originAirportName=clean(s.depStationName,150),destinationAirportName=clean(s.arrStationName,150);
+  const originAirportCode=clean(s.depStationCode,16).toUpperCase(),destinationAirportCode=clean(s.arrStationCode,16).toUpperCase();
+  const route=[originAirportName||originAirportCode,destinationAirportName||destinationAirportCode].filter(Boolean).join(' → ');
   const subtitle=[route,clean(s.seatClassName,18),price==null?'请核实人民币总价':'票面显示价，税费与行李待核'].filter(Boolean).join(' · ');
-  return {price,basis:'flight',number,airline:clean(s.marketingTransportName,60),departure,arrival,subtitle,url:link(row.jumpUrl)};
+  return {price,basis:'flight',number,airline:clean(s.marketingTransportName,60),departure,arrival,subtitle,url:link(row.jumpUrl),
+    originAirportCode,originAirportName,destinationAirportCode,destinationAirportName};
 }
 function hotel(t,row) {
   const name=clean(row?.name,120);
@@ -58,8 +81,11 @@ function hotel(t,row) {
     if(!city||(!name.includes(city)&&!clean(row.address,180).includes(city)))return;
   }
   const price=amount(row,nightly?nightly[1]:row.price);
-  const note=price==null?'未披露确切人民币价格，请打开详情核对':nightly?'每晚起价，不能据此推算整段总价':'显示价，需核实是否为每晚价及整段含税金额';
-  return {name,price,basis:nightly&&price!==null?'night':'unknown',subtitle:[row.marriott===true?'万豪集团':'',note,clean(row.address,90)].filter(Boolean).join(' · '),url:link(row.detailUrl)};
+  const note=price==null?'未披露确切人民币价格，请打开详情核对':nightly?'每晚起价，仅可估算，整段含税总价待核':'显示价，需核实是否为每晚价及整段含税金额';
+  const numeric=value=>typeof value==='number'?value:typeof value==='string'&&/^-?\d{1,3}(?:\.\d+)?$/.test(value)?Number(value):NaN;
+  const lat=numeric(row.latitude),lon=numeric(row.longitude);
+  const point=Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&(lat||lon)?{lat,lon}:null;
+  return {name,price,...(point?{point}:{}),basis:nightly&&price!==null?'night':'unknown',subtitle:[row.marriott===true?'万豪集团':'',note,clean(row.address,90)].filter(Boolean).join(' · '),url:link(row.detailUrl)};
 }
 function parse(task,payload) {
   if(typeof payload==='string'){
@@ -73,7 +99,7 @@ function parse(task,payload) {
   for(const row of payload.data.itemList.slice(0,60)) {
     const it=task.type==='flight'?flight(task,row):hotel(task,row);
     if(!it)continue;
-    const key=JSON.stringify([it.number,it.departure,it.arrival,it.name,it.subtitle,it.price]);
+    const key=JSON.stringify([it.number,it.departure,it.arrival,it.name,it.subtitle,it.price,it.originAirportCode,it.destinationAirportCode]);
     if(seen.has(key))continue;
     seen.add(key);items.push(it);
     if(items.length>=6)break;
@@ -98,7 +124,7 @@ async function search(task) {
     throw e;
   }
 }
-const api=Object.freeze({search,parse});
+const api=Object.freeze({search,parse,airports});
 if(typeof module==='object'&&module.exports)module.exports=api;
 else root.TravelFlyai=api;
 })(globalThis);
