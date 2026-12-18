@@ -140,3 +140,10 @@ SPDX-License-Identifier: Unicode-3.0
 机场参考位置：OurAirports（公共领域）及 airportsdata（MIT，许可见 airport-data.js）。航站楼车站坐标来自 Wikidata（CC0，条目见 airports.js）。
 日本铁路：国土交通省 国土数値情報 鉄道 N02-25（CC BY 4.0），行间加工站点、轨道和换乘关系。https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2025.html
 运行时间与候车时间系估算，机场参考来源见 rail-network.js。柏林 v6.bvg.transport.rest，瑞士 transport.opendata.ch。驾车按 OSRM / © OpenStreetMap contributors 估时。
+
+2026-12-18 交通核对与方案比较
+瑞士铁路及公交查询 https://transport.opendata.ch/docs.html 。按选定直达班次向 /v1/fare 请求 NOVA 成人二等票全价。无结果时需核对实际报价。外币按用户确认的来源、日期及汇率折算成人民币，不能直接当作人民币使用。
+柏林及波茨坦班次 https://v6.bvg.transport.rest/ 。柏林与瑞士的机场接驳按航班和出站余量查询；景点行程以参考时刻初排，对入围方案按计划时间额外查询最多 32 段，未复核项保留提示。
+高德公交 https://lbs.amap.com/api/webservice/guide/api/newroute 。市内通勤单独计费时使用已排路段的分段费用，仅在各乘车段都有报价时相加；缺价时按用户输入估算或标记待核价。
+行程采用的出站和换乘余量均为可改的规划参数，不代表运营方承诺。市内通勤默认包含在当地支出内。行李、机场接驳和车票均按整组出行人核算。手填的高铁、铁路和巴士为直达班次。
+价格历史和偏好学习仅留在浏览器。历史金额用于同条件比较和用户选择的降幅排序，不代替本轮报价。使用任意排序方式均保留多目标候选及其预算、时段约束。

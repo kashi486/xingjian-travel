@@ -188,5 +188,51 @@ function checkoutReference(tasks,snapshot){
  }
  return {...snapshot,estimated:true,checkoutReference:true,source:'携程机票及整段酒店结算参考价',hotelStays:stays};
 }
-const api={ingest,referenceStays,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+// Completeness for the optimizer differs from completeness for retry. Keep
+// the original ledger untouched so later retries only request uncovered tasks.
+function dateCoverage({tasks,dateOptions},snapshot,allowReference=true){
+ const byTask=tasks.map(t=>{
+  const flight=t.type==='flight';
+  const offers=(flight?snapshot.flights:snapshot.hotelStays||[]).filter(q=>matchesTask(q,t)||
+   flight&&['rail','highspeed','bus'].includes(q.mode)&&q.provenance?.userConfirmed===true&&
+   q.from===t.from&&q.to===t.to&&datesMatch(t,q));
+  const rows=offers.length||flight||!allowReference?offers:referenceStays(t,snapshot);
+  const cents=rows.reduce((min,q)=>Math.min(min,Math.round((flight?q.price+(q.outFare||0)+(q.inFare||0):q.totalPrice)*100)),Infinity);
+  return {rows,cents,reference:!offers.length&&rows.length>0};
+ });
+ const selected=new Set(),options=[],days=new Map();
+ for(const o of dateOptions){
+  const first=tasks[o.taskIndexes[0]],last=tasks[o.taskIndexes.at(-1)];
+  if(!days.has(first.date))days.set(first.date,{date:first.date,total:0,covered:0});
+  const day=days.get(first.date);
+  day.total++;
+  if(!o.taskIndexes.every(i=>Number.isFinite(byTask[i].cents)))continue;
+  day.covered++;
+  const cents=o.taskIndexes.reduce((sum,i)=>sum+byTask[i].cents,0);
+  if(day.cents===undefined||cents<day.cents){
+   day.cents=cents;day.returnDate=last.date;
+   day.reference=o.taskIndexes.some(i=>byTask[i].reference);
+   day.nights=o.route.map(id=>o.nights[id]);
+  }
+  options.push(o);
+  for(const i of o.taskIndexes)selected.add(i);
+ }
+ const flights=[],hotelStays=[];
+ let checkoutReference=false;
+ for(const i of selected){
+  const {rows,reference}=byTask[i];
+  if(reference)checkoutReference=true;
+  (tasks[i].type==='flight'?flights:hotelStays).push(...rows);
+ }
+ const internationalFare=flights.some(q=>q.provenance?.evidence?.internationalFare);
+ const ground=flights.some(q=>['rail','highspeed','bus'].includes(q.mode));
+ const source=[internationalFare?'境外机票参考价':ground?'交通与住宿报价':'携程机酒报价',
+  ground?'已核对城际车票':'',checkoutReference?'含整段住宿结算参考价':'',snapshot.manual?'含人工补录':'',
+  '完整日期组合'].filter(Boolean).join(' · ');
+ const pricing=options.length?{...snapshot,flights,hotels:[],hotelStays,hotelCheckoutCandidates:[],
+  automaticTasks:tasks.filter((_,i)=>selected.has(i)),automaticMissing:[],automaticReady:!checkoutReference,
+  estimated:checkoutReference||internationalFare,checkoutReference,internationalFare,source}:null;
+ return {days:[...days.values()],options,pricing,missing:byTask.filter(r=>!r.rows.length).length};
+}
+const api={ingest,dateCoverage,referenceStays,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);

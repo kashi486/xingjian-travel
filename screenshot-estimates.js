@@ -252,7 +252,7 @@ function preparePricingRun(context) {
     }
   }
   if(isInternational()&&source==='snapshot'&&base?.mode==='demo')throw Error('境外行程不使用示例价格，请查询携程或录入实际机酒报价。');
-  if(isInternational()&&source==='snapshot'&&base?.manual&&!base.flights.length)throw Error('境外路线尚无机票报价。请在第 3 步使用浏览器扩展查询，或录入实际机票和住宿。');
+  if(isInternational()&&source==='snapshot'&&base?.manual&&!base.flights.length&&!window.TravelIntermodal?.active().length)throw Error('境外路线尚无机票报价。请在第 3 步使用浏览器扩展查询，或录入实际机票和住宿。');
   let pricing;
   if (source==='estimate') {
     if(availability.screenshotReason)throw Error(availability.screenshotReason);

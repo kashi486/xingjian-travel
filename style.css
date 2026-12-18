@@ -623,3 +623,7 @@ body:has(#routeHistory[open]){overflow:hidden}
  .header-tools .ico{display:none}
  #openHistory,#openTools{padding:6px 3px}
 }
+#advanced .charge-rule{display:flex;align-items:center;gap:9px;margin:12px 0;font-size:16px}
+#advanced .charge-rule input{width:18px;height:18px;flex:none;accent-color:#19624c}
+#advanced .two label{min-width:0}
+#advanced input[type=time]{min-width:0;max-width:100%}

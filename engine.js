@@ -2,6 +2,7 @@
 // All prices in the demo are synthetic. Optimization always uses a fixed snapshot.
 const TravelGA=(()=>{
  const world=typeof module==='object'&&module.exports?require('./international.js'):TravelWorld;
+ const journey=typeof module==='object'?require('./journey'):TravelJourney;
  const DAY=86400000, H=3600000;
  const stamp=(date,hour)=>Date.parse(date+'T00:00:00Z')+hour*H;
  const date=t=>new Date(t).toISOString().slice(0,10);
@@ -56,6 +57,7 @@ const TravelGA=(()=>{
   if(s.flights.some(f=>!optionalText(f.number)||!optionalText(f.airline)))throw Error('航班号、航空公司必须是文本且不超过300字');
   if(s.hotels.some(h=>!optionalText(h.roomType))||(Array.isArray(s.hotelStays)&&s.hotelStays.some(h=>!optionalText(h.roomType))))throw Error('酒店房型必须是文本且不超过300字');
   if(s.flights.some(f=>!ids.includes(f.from)||!ids.includes(f.to)||f.from===f.to||!validTime(f.departure)||!validTime(f.arrival)||!validElapsed(f)||!money(f.price)||!Number.isInteger(f.connections)||f.connections<0))throw Error('航班字段无效：检查起降城市、当地日期、夏令时、总价和中转次数');
+  s.flights.forEach(journey.validate);
   if(s.hotels.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.date)||!money(h.price)))throw Error('酒店字段无效');
   if(s.hotelStays!==undefined&&(!Array.isArray(s.hotelStays)||s.hotelStays.some(h=>!ids.includes(h.city)||!h.hotel||!h.name||!/^\d{4}-\d\d-\d\d$/.test(h.checkIn)||!/^\d{4}-\d\d-\d\d$/.test(h.checkOut)||h.checkOut<=h.checkIn||!money(h.totalPrice))))throw Error('整段酒店报价无效');
   const keys=s.hotels.map(h=>[h.city,h.hotel,h.date].join('|'));if(new Set(keys).size!==keys.length)throw Error('同一酒店同一晚只能有一个可比报价');
@@ -119,7 +121,7 @@ const TravelGA=(()=>{
   for(let i=0;i<s.flights.length;i++){
    const f=s.flights[i];
    if(f.from!==current||f.to!==target||f.departure.slice(0,10)!==departDate||
-      (!abroad&&f.arrival.slice(0,10)!==departDate)||f.connections>connections)continue;
+      (!abroad&&!journey.ground(f)&&f.arrival.slice(0,10)!==departDate)||f.connections>connections)continue;
    const dep=Date.parse(f.departure.replace(' ','T')+'Z'),arr=Date.parse(f.arrival.replace(' ','T')+'Z');
    const day=f.arrival.slice(0,10);
    if(!arrivals.has(day))arrivals.set(day,arrivals.size);
@@ -133,18 +135,25 @@ const TravelGA=(()=>{
  function evaluate(g,s,c,cache){
   const lookup=Object.fromEntries(s.cities.map(x=>[x.id,x]));
   const transfers=c.airportTransfers;
+  const option=c.dateOptions?.[g.dateIndex];
   if(transfers&&!cache)cache={flights:new Map(),hotels:new Map()};
   let originHotel=null;
   let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
-  const legs=[],stays=[],reasons=[];let lodging=0,air=0,expectedLocalSpend=0,maxBudgetUtilization=0;
-  const welcomeOffers=new Set();
+  const legs=[],stays=[],reasons=[];let lodging=0,air=0,extraCost=0,expectedLocalSpend=0,maxBudgetUtilization=0;
+  const welcomeOffers=new Set();let party;
   function checkOffer(p){
+   if(p?.party){
+    const {adults,children,rooms}=p.party;
+    if(party&&(adults!==party.adults||children!==party.children||rooms!=null&&party.rooms!=null&&rooms!==party.rooms))reasons.push('城际票和住宿的出行人数或房间数不同');
+    party={adults,children,rooms:rooms??party?.rooms};
+   }
    if(!p?.accountDiscounts?.includes('新人首单价'))return;
    const key=p.provider||'携程';
    if(welcomeOffers.has(key))reasons.push('同一次行程不能重复使用新人首单价，请核对不含首单优惠的总额或更换产品。');
    welcomeOffers.add(key);
   }
   function fail(message){return {feasible:false,reasons:[...reasons,message],violation:100+reasons.length,legs,stays,cost,transport};}
+  if(c.dateOptions&&(!option||option.offset!==g.offset||option.route.some((id,i)=>g.route[i]!==id||option.nights[id]!==g.nights[id])))return fail('日期和住宿组合不匹配');
   for(let leg=0;leg<=g.route.length;leg++){
    const target=leg<g.route.length?g.route[leg]:c.home;
    const fromName=lookup[current].name,toName=lookup[target].name;
@@ -159,13 +168,21 @@ const TravelGA=(()=>{
    }):null;
    // Separate windows for each actual pair of endpoints, not for each of
    // the many integer genes that can select the same pair.
-   const windowKey=transfers?JSON.stringify([earliest,origin,destinations]):earliest;
+   const expectedDay=option?.arrivalDates[target];
+   const windowKey=JSON.stringify([earliest,origin,destinations,expectedDay]);
    let group=schedule.windows.get(windowKey);
    if(!group){
     group={candidates:[]};
     for(const {i,dep,arr,day} of schedule.flights){
      let out=c.ground,inbound=c.ground,rides;
-     if(transfers){
+     const trip=s.flights[i],surface=journey.ground(trip);
+     if(expectedDay&&day!==expectedDay)continue;
+     const leadMinutes=surface?trip.leadMinutes:c.buffer*60;
+     const exitMinutes=journey.exit(c,trip,fromName,toName);
+     if(surface){
+      out=trip.outMinutes/60;inbound=trip.inMinutes/60;
+      rides={outTransfer:{minutes:trip.outMinutes,source:'station',detail:trip.originStation},inTransfer:{minutes:trip.inMinutes,source:'station',detail:trip.destinationStation}};
+     }else if(transfers){
       const destination=destinations[schedule.arrivals.get(day)];
       if(!destination){group.noHotel=true;continue;}
       const table=transfers.byFlight?.[i];
@@ -175,9 +192,14 @@ const TravelGA=(()=>{
       out=outTransfer.minutes/60;inbound=inTransfer.minutes/60;
       rides={outTransfer,inTransfer};
      }
-     const leave=afterHours(fromName,dep,-(out+c.buffer)),reach=afterHours(toName,arr,inbound);
+     const leave=afterHours(fromName,dep,-(out+leadMinutes/60)),reach=afterHours(toName,arr,inbound+exitMinutes/60);
+     if(!Number.isFinite(leave)||!Number.isFinite(reach))continue;
+     if(!surface&&c.journey&&(c.journey.first||c.journey.last)){
+      const startRide=afterHours(toName,arr,exitMinutes/60);
+      if((out>0&&!journey.windowOK(c.journey,leave))||(inbound>0&&!journey.windowOK(c.journey,startRide))){group.serviceWindow=true;continue;}
+     }
      if(!(leave>=earliest&&reach<=stamp(day,c.arrive)))continue;
-     if(abroad||transfers){
+     if(abroad||transfers||surface||c.journey){
       if(target===c.home){
        if(reach>stamp(c.end,24))continue;
       }else{
@@ -186,34 +208,37 @@ const TravelGA=(()=>{
           (day<rule.arrivalDate||reach>=stamp(rule.arrivalDate,24*(rule.flex+1))))continue;
       }
      }
-     group.candidates.push({...s.flights[i],dep,arr,leave,reach,...rides});
+     group.candidates.push({...trip,dep,arr,leave,reach,...rides,leadMinutes,exitMinutes});
     }
     schedule.windows.set(windowKey,group);
    }
    const {candidates}=group;
    if(!candidates.length){
+    if(group.serviceWindow)return fail(`${fromName}→${toName} ${departDate}：机场接驳出发时间不在设定的首末班范围内`);
     if(group.unavailable)return fail(`${fromName}→${toName} ${departDate}：机场接驳不可达或时间无法衔接`);
     if(group.noHotel)return fail(`${toName}：没有覆盖全部住宿夜晚的同一家酒店报价`);
-    return fail(`${fromName}→${toName} ${departDate}：无符合离店、中转及到达时间限制的航班`);
+    return fail(`${fromName}→${toName} ${departDate}：无符合离店、中转及到达时间限制的航班或车次，请核对提前到站及出站余量`);
    }
    const f=candidates[g.flight[leg]%candidates.length];
    const {leave,reach}=f;
    checkOffer(f.provenance);
    const flightMinutes=world.flightMinutes(fromName,toName,f.dep,f.arr);
-   const doorHours=transfers?(flightMinutes+f.outTransfer.minutes+f.inTransfer.minutes)/60+c.buffer:
-    abroad?flightMinutes/60+2*c.ground+c.buffer:(reach-leave)/H;
+   const doorHours=f.outTransfer?(flightMinutes+f.outTransfer.minutes+f.inTransfer.minutes+f.leadMinutes+f.exitMinutes)/60:
+    abroad?(flightMinutes+f.exitMinutes)/60+2*c.ground+c.buffer:(reach-leave)/H;
    const localTimes=abroad?{
     departureZone:world.zone(fromName),arrivalZone:world.zone(toName),
     flightMinutes
    }:{};
-   transport+=doorHours;cost=moneySum(cost,f.price);air=moneySum(air,f.price);
-   legs.push({...f,optionCount:candidates.length,leave:clock(leave),reach:clock(reach),doorHours,...localTimes});
+   const charges=journey.charge(c,f,f.outTransfer,f.inTransfer);
+   extraCost=moneySum(extraCost,charges.total);
+   transport+=doorHours;cost=moneySum(cost,f.price,charges.total);air=moneySum(air,f.price);
+   legs.push({...f,charges,optionCount:candidates.length,leave:clock(leave),reach:clock(reach),doorHours,...localTimes});
    if(target===c.home){now=reach;break;}
    const rule=c.cities[target], nights=g.nights[target],endDate=date(reach+nights*DAY);
    if(rule.arrivalDate){
     const planned=stamp(rule.arrivalDate,0),delta=(stamp(date(reach),0)-planned)/DAY;
     if(delta<0||delta>rule.flex)return fail(`${lookup[target].name}：到达日期超出本站计划及可推迟范围`);
-    if(endDate!==date(stamp(rule.departureDate,0)+delta*DAY))return fail(`${lookup[target].name}：住宿晚数与本站离开日期不一致`);
+    if(!option&&endDate!==date(stamp(rule.departureDate,0)+delta*DAY))return fail(`${lookup[target].name}：住宿晚数与本站离开日期不一致`);
    }
    const roomAccess=Math.max(reach,stamp(date(reach),15));
    const lastSleep=Math.max(stamp(date(reach+(nights-1)*DAY),23),roomAccess);
@@ -225,7 +250,7 @@ const TravelGA=(()=>{
    originHotel=hotel;
    const local=rule.expectedLocalSpend===undefined?legacyLocalSpend(s,target):rule.expectedLocalSpend;
    checkOffer(hotel.provenance);
-   const stationCost=moneySum(f.price,hotel.price,local);
+   const stationCost=moneySum(f.price,hotel.price,local,charges.total);
    const budgetUtilization=rule.budget===undefined?null:stationCost/rule.budget;
    lodging=moneySum(lodging,hotel.price);
    expectedLocalSpend=moneySum(expectedLocalSpend,local);
@@ -260,7 +285,7 @@ const TravelGA=(()=>{
   }
   if(now>stamp(c.end,24))reasons.push('超出假期最晚返回时间');
   if(cost>c.budget)reasons.push('超过总预算');
-  return {feasible:!reasons.length,reasons,violation:reasons.length,cost,transport,playTotal,air,lodging,expectedLocalSpend,maxBudgetUtilization,legs,stays,returnTime:clock(now)};
+  return {feasible:!reasons.length,reasons,violation:reasons.length,cost,extraCost,transport,playTotal,air,lodging,expectedLocalSpend,maxBudgetUtilization,legs,stays,returnTime:clock(now)};
  }
  const objectives=['cost','transport','maxBudgetUtilization'];
  const dominates=(a,b)=>a.feasible!==b.feasible?a.feasible:!a.feasible?a.violation<b.violation:
@@ -276,6 +301,7 @@ const TravelGA=(()=>{
   }});return pop.sort((a,b)=>a.rank-b.rank||b.crowd-a.crowd);
  }
  function checkConfig(s,c){
+  journey.check(c.journey);
   validate(s);const ids=Object.keys(c.cities);if(!ids.length||ids.includes(c.home)||!s.cities.some(x=>x.id===c.home)||ids.some(id=>!s.cities.some(x=>x.id===id)))throw Error('请选择有效且不同于出发地的目的地');
   if(c.end<c.start||!Number.isFinite(stamp(c.start,0))||!Number.isFinite(stamp(c.end,0))||stamp(c.end,0)-stamp(c.start,0)>60*DAY)throw Error('假期需为有效日期且不超过60天');
   for(const r of Object.values(c.cities)){
@@ -287,14 +313,21 @@ const TravelGA=(()=>{
   if(![c.leave,c.arrive,c.rest,c.ground,c.buffer,c.budget,c.connections,c.population,c.generations,c.seed,c.flex].every(Number.isFinite)||c.budget<=0||c.leave<0||c.leave>23||c.arrive<1||c.arrive>24||c.rest<0||c.rest>24||c.ground<0||c.buffer<0||![0,1,2].includes(c.connections)||!Number.isInteger(c.flex)||c.flex<0||c.flex>7||!Number.isInteger(c.population)||c.population<10||c.population>100||!Number.isInteger(c.generations)||c.generations<1||c.generations>150)throw Error('请检查时间、预算和算法参数范围');
   return c;
  }
+ // Date genes are atomic. A mutation may select another priced itinerary,
+ // never an arbitrary mix of nights and flights from two different searches.
+ function setDate(g,c,index){
+  if(!c.dateOptions)return g;
+  const o=c.dateOptions[index];
+  return Object.assign(g,{dateIndex:index,route:o.route.slice(),offset:o.offset,nights:{...o.nights}});
+ }
  async function optimize(s,c,progress=()=>{},score=evaluate){
   checkConfig(s,c);const ids=Object.keys(c.cities);
   const random=rng(c.seed),int=n=>Math.floor(random()*n),shuffle=a=>{a=a.slice();for(let i=a.length-1;i;i--){const j=int(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
   const make=()=>({route:shuffle(ids),nights:Object.fromEntries(ids.map(id=>[id,c.cities[id].min+int(c.cities[id].max-c.cities[id].min+1)])),hotel:Object.fromEntries(ids.map(id=>[id,int(100)])),flight:Array.from({length:ids.length+1},()=>int(100)),offset:int(c.flex+1)});
-  let evaluations=0;const cache=new Map(),assess=g=>{const k=JSON.stringify(g);if(!cache.has(k)){cache.set(k,score(g,s,c));evaluations++;}return {g,v:cache.get(k)};};
+  let evaluations=0;const cache=new Map(),assess=g=>{if(c.dateOptions)setDate(g,c,g.dateIndex??int(c.dateOptions.length));const k=JSON.stringify(g);if(!cache.has(k)){cache.set(k,score(g,s,c));evaluations++;}return {g,v:cache.get(k)};};
   const single=(a,b)=>Number(b.v.feasible)-Number(a.v.feasible)||(!a.v.feasible?a.v.violation-b.v.violation:0)||a.v.cost-b.v.cost;
   const sort=p=>c.mode!=='single'?rank(p):p.sort(single);
-  let pop=sort(Array.from({length:c.population},()=>assess(make()))),archive=[],history=[];
+  let pop=sort(Array.from({length:c.population},(_,i)=>assess(c.dateOptions?setDate(make(),c,i%c.dateOptions.length):make()))),archive=[],history=[];
   function record(gen){
    const unique=new Map();
    for(const p of [...archive,...pop]){
@@ -317,6 +350,7 @@ const TravelGA=(()=>{
     if(random()<.4)g.flight[int(g.flight.length)]=int(100);
     if(random()<.2)g.hotel[ids[int(ids.length)]]=int(100);
     if(random()<.2)g.offset=int(c.flex+1);
+    if(c.dateOptions)g.dateIndex=random()<.25?int(c.dateOptions.length):random()<.5?a.dateIndex:b.dateIndex;
     children.push(assess(g));
    }
    pop=sort([...pop,...children]).slice(0,c.population);record(gen);
@@ -325,6 +359,6 @@ const TravelGA=(()=>{
   const plans=archive.sort((a,b)=>a.v.cost-b.v.cost||a.v.transport-b.v.transport||a.v.maxBudgetUtilization-b.v.maxBudgetUtilization);
   return {plans,history,evaluations,diagnostics:pop[0].v.reasons,config:c,source:s.source,capturedAt:s.capturedAt,seed:c.seed};
  }
- return {demo,validate,checkConfig,optimize,evaluate,legacyLocalSpend,rng};
+ return {journey,setDate,demo,validate,checkConfig,optimize,evaluate,legacyLocalSpend,rng};
 })();
 if(typeof module!=='undefined')module.exports=TravelGA;

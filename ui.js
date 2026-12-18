@@ -107,7 +107,7 @@
   const missingTasks = () => {
     const gate = typeof autoQuoteGate === 'object' ? autoQuoteGate : null;
     if (!gate || gate.state !== 'incomplete' || !gate.tasks?.length || gate.signature !== extSignature()) return [];
-    return TravelQuoteIngest.missingTasks(gate.tasks, snapshot);
+    return TravelQuoteIngest.missingTasks(gate.tasks, snapshot).filter(t=>!window.TravelIntermodal?.covers(t));
   };
   const taskName = t => t.type === 'flight' ? `${t.fromName} → ${t.toName} 航班 · ${t.date}` : `${t.cityName} 酒店 · ${t.checkIn} 至 ${t.checkOut}`;
   let pendingCheckout = null;
@@ -239,6 +239,7 @@
       byId('extStatus').textContent = '已恢复本机记录。' + review;
     }
   });
+  window.addEventListener('travel-intermodal-change',renderMissing);
   new MutationObserver(renderMissing).observe(byId('status'), { childList: true, characterData: true, subtree: true });
   function refreshEditedQuotes(afterSave) {
     const gate = autoQuoteGate;

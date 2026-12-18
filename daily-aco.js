@@ -188,7 +188,10 @@ const DailyACO = (() => {
         nodes:[],legs:[],visitMinutes:0,travelMinutes:0,distanceKm:0,waitMinutes:0,elapsedMinutes:0};
     }
     function leg(a,b,travel,begin) {
-      return {from:a.name,to:b.name,source:table?.source||(table?'OSRM':'offline'),details:travel.details,distanceUnknown:travel.distanceUnknown,fromId:a.id,toId:b.id,mode,minutes:travel.time,distanceKm:travel.km,
+      const xy=p=>p.lon.toFixed(6)+','+p.lat.toFixed(6);
+      return {...(table&&['柏林 BVG','瑞士公共交通'].includes(table.source)?{edge:[table.index[xy(a)],table.index[xy(b)]]}:{}),
+        ...(Number.isFinite(travel.fare)?{fare:travel.fare}:{}),...(travel.walkOnly?{walkOnly:true}:{}),
+        from:a.name,to:b.name,source:table?.source||(table?'OSRM':'offline'),details:travel.details,distanceUnknown:travel.distanceUnknown,fromId:a.id,toId:b.id,mode,minutes:travel.time,distanceKm:travel.km,
         start:clock(begin),end:clock(begin+travel.time)};
     }
     function buildDay(w,used,budget,greedy) {

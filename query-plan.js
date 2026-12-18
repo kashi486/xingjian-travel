@@ -66,7 +66,7 @@ function checkTask(t){
  for(const [k,v] of Object.entries({flexType:'1',cityId:c.id,provinceId:'0',districtId:'0',countryId:c.countryId||'1',checkin:t.checkIn,checkout:t.checkOut}))url.searchParams.set(k,v);
  return {...(c.countryId?{international:true,countryId:c.countryId}:{}),type:'hotel',city:t.city,cityName:t.cityName,cityId:c.id,checkIn:t.checkIn,checkOut:t.checkOut,url:url.href};
 }
-function build({home,start,end,stations,includeFlex=false}){
+function build({home,start,end,stations,includeFlex=false,flexNights=false}){
  date(start);date(end);if(end<start)throw Error('假期结束日期不能早于开始日期');
  if(!stations?.length||stations.length>8)throw Error('请选择1至8个目的地');
  const all=[home,...stations];
@@ -91,16 +91,58 @@ function build({home,start,end,stations,includeFlex=false}){
    ...(b===home?{returnBy:end}:{arrivalDate:b.arrivalDate})}));
   if(i<stations.length){const s=stations[i];tasks.push(checkTask({type:'hotel',city:s.id,cityName:s.name,cityId:city(s.name).id,checkIn:s.arrivalDate,checkOut:s.departureDate}));}
  }
- if(includeFlex){
-  const days=Math.min(Math.max(0,delta(stations.at(-1).departureDate,end)),...stations.map(s=>s.flex??0));
-  if(!Number.isInteger(days)||days<0||days>7)throw Error('请检查可推迟天数');
-  if(tasks.length*(days+1)>24)throw Error('展开日期后超过扩展的24项上限，请缩短可推迟范围或分批导入快照。');
-  const base=tasks.slice();
-  for(let n=1;n<=days;n++)for(const t of base)tasks.push(checkTask(t.type==='flight'?
-    {...t,date:shift(t.date,n),...(t.arrivalDate?{arrivalDate:shift(t.arrivalDate,n)}:{})}:
-    {...t,checkIn:shift(t.checkIn,n),checkOut:shift(t.checkOut,n)}));
+ if(!includeFlex)return {tasks};
+ return expandDates(tasks,stations,start,end,flexNights);
+}
+// A date option is a complete chain of flight and hotel task indexes.
+// Adjacent cities keep their local overnight / date-line gap. Different chains
+// can share an identical query, but never an isolated price for another date.
+function expandDates(base,stations,start,end,flexNights){
+ const shifts=stations.map(s=>s.flex??0);
+ if(shifts.some(v=>!Number.isInteger(v)||v<0||v>7))throw Error('请检查各站可推迟天数（0 至 7 天）。');
+ const route=stations.map(s=>s.id),tasks=[],dateOptions=[],indexes=new Map();
+ const lengths=stations.map(s=>delta(s.arrivalDate,s.departureDate));
+ const last=base.at(-1),maxReturn=Math.max(0,delta(last.date,end));
+ const offsets=[],changes=[];
+ // Each flight shifts by exactly the same amount as its arrival. Each hotel
+ // shifts with its inbound flight and checks out on the next flight date.
+ function index(i,offset,change=0){
+  const k=i+'/'+offset+'/'+change;
+  if(!indexes.has(k)){
+   const t=base[i];
+   const moved=t.type==='flight'?
+     {...t,date:shift(t.date,offset),...(t.arrivalDate?{arrivalDate:shift(t.arrivalDate,offset)}:{})}:
+     {...t,checkIn:shift(t.checkIn,offset),checkOut:shift(t.checkOut,offset+change)};
+   indexes.set(k,tasks.length);
+   tasks.push(checkTask(moved));
+  }
+  return indexes.get(k);
  }
- return {tasks};
+ function visit(i,offset){
+  if(i===stations.length){
+   if(offset>maxReturn)return;
+   const taskIndexes=[],nights={},arrivalDates={};
+   for(let j=0;j<route.length;j++){
+    const flight=index(2*j,offsets[j]),hotel=index(2*j+1,offsets[j],changes[j]);
+    taskIndexes.push(flight,hotel);
+    nights[route[j]]=lengths[j]+changes[j];
+    arrivalDates[route[j]]=tasks[hotel].checkIn;
+   }
+   taskIndexes.push(index(base.length-1,offset));
+   dateOptions.push({route,nights,arrivalDates,offset:delta(start,tasks[taskIndexes[0]].date),taskIndexes});
+   return;
+  }
+  if(offset<0||offset>shifts[i])return;
+  offsets[i]=offset;
+  for(const change of flexNights?[0,-1,1]:[0]){
+   if(lengths[i]+change<1||lengths[i]+change>14)continue;
+   changes[i]=change;
+   visit(i+1,offset+change);
+  }
+ }
+ for(let d=0;d<=shifts[0]&&shift(base[0].date,d)<=end;d++)visit(0,d);
+ if(!dateOptions.length)throw Error('假期内没有可用日期组合，请检查各站住宿范围（1 至 14 晚）。');
+ return {tasks,dateOptions};
 }
 function readerTask(value){
  const u=new URL(value);if(u.protocol!=='https:')return null;

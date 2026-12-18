@@ -3,9 +3,10 @@
 (() => {
  const key='xingjian.route-history.v1',paused=key+'.paused',limit=20;
  const dialog=$('routeHistory'),dateInput=$('historyStart'),list=$('historyList');
- const numbers=['budget','leave','arrive','rest','ground','buffer','population','generations','seed'];
- const selects=['connections','airportMode','routeMode','mode','routingMode','busStrategy','mapService','mapEngine'];
- const flags=['includeFlex','cmpRefs'],oldKeys=[quoteKey,quoteKey+'.jp',quoteKey+'.world'];
+ const numbers=['budget','leave','arrive','rest','ground','buffer','population','generations','seed','domesticExit','borderExit','changeMinutes'];
+ const charges=['bagFare','rideFare','linkFare'],hoursKeys=['firstRide','lastRide'];
+ const selects=['connections','airportMode','routeMode','mode','routingMode','busStrategy','mapService','mapEngine','decisionProfile'];
+ const flags=['includeFlex','cmpRefs','flexNights','coverLocal','coverTransfers'],oldKeys=[quoteKey,quoteKey+'.jp',quoteKey+'.world'];
  const message=text=>{$('historyMessage').textContent=text};
  const locked=()=>busy||extBusy||['pending','paused'].includes(autoQuoteGate?.state);
  let selected,records=[],broken=0,saveError='';
@@ -21,6 +22,7 @@
   for(const id of numbers)prefs[id]=defaults?Number($(id).defaultValue):$(id).valueAsNumber;
   for(const id of selects)prefs[id]=defaults?([...$(id).options].find(o=>o.defaultSelected)||$(id).options[0]).value:$(id).value;
   for(const id of flags)prefs[id]=defaults?$(id).defaultChecked:$(id).checked;
+  for(const id of [...charges,...hoursKeys])prefs[id]=defaults?'':$(id).value;
   prefs.busClock=defaults?$('busClock').defaultValue:$('busClock').value;
   prefs.providers=[...document.querySelectorAll('#pane-compare input[data-provider]')].filter(el=>defaults||el.checked).map(el=>el.dataset.provider);
   prefs.compare=!defaults&&$('priceSource').value==='compare';
@@ -39,15 +41,21 @@
   check(new Set([home,...stops.map(s=>s.name)]).size===stops.length+1,'城市不能重复。');
   const input=raw.prefs,prefs={};
   for(const id of numbers){
-   const v=input[id],field=$(id);
+   const field=$(id),v=input[id]??Number(field.defaultValue);
    check(Number.isFinite(v)&&(!field.min||v>=Number(field.min))&&(!field.max||v<=Number(field.max)));
    prefs[id]=v;
   }
   for(const id of selects){
+   if(id==='decisionProfile'&&input[id]==null){prefs[id]='adaptive';continue}
    check([...$(id).options].some(o=>o.value===input[id]));
    prefs[id]=input[id];
   }
-  for(const id of flags)prefs[id]=input[id]===true;
+  for(const id of flags)prefs[id]=input[id]===undefined?$(id).defaultChecked:input[id]===true;
+  for(const id of [...charges,...hoursKeys]){
+   const v=input[id]??'';
+   check(typeof v==='string'&&(v===''||(hoursKeys.includes(id)?/^([01]\d|2[0-3]):[0-5]\d$/.test(v):/^\d+(\.\d{1,2})?$/.test(v)&&Number(v)<=100000)));
+   prefs[id]=v;
+  }
   check(typeof input.busClock==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(input.busClock));
   prefs.busClock=input.busClock;
   check(Array.isArray(input.providers));
@@ -58,7 +66,7 @@
  }
  function shift(r,start){
   const delta=daysBetween(r.start,date(start)),move=d=>date(addDays(d,delta));
-  return {start,end:move(r.end),home:{id:'HOME',name:r.home},includeFlex:r.prefs.includeFlex,
+  return {start,end:move(r.end),home:{id:'HOME',name:r.home},includeFlex:r.prefs.includeFlex,flexNights:r.prefs.flexNights,
    stations:r.stops.map((s,i)=>({...s,id:'ABCDEFGH'[i],arrivalDate:move(s.arrivalDate),departureDate:move(s.departureDate)}))};
  }
  // An identical trip moved to a different departure day updates its history slot.
@@ -107,9 +115,14 @@
   const lines=[
    ...r.stops.map(s=>s.name+'预算 ¥'+s.budget+'，当地花费 ¥'+s.expectedLocalSpend+'，至少可用 '+s.play+' 小时，可推迟 '+s.flex+' 天'),
    '最早 '+hour(opts.leave)+' 出发，最晚 '+hour(opts.arrive)+' 抵达，每晚休息至少 '+opts.rest+' 小时。',
-   (opts.connections==='0'?'只坐直飞':'最多中转一次')+'，提前 '+opts.buffer+' 小时到机场。'+(opts.airportMode==='auto'?'自动接驳，备用时长 ':'固定接驳 ')+opts.ground+' 小时。',
+   (opts.connections==='0'?'只坐直飞':'最多中转 '+opts.connections+' 次')+'，提前 '+opts.buffer+' 小时到机场。'+(opts.airportMode==='auto'?'自动接驳，备用时长 ':'固定接驳 ')+opts.ground+' 小时。',
    (opts.routeMode==='free'?'自由排序':'按站点日期')+' · '+({multi:'多目标 NSGA-III',nsga2:'多目标 NSGA-II',single:'费用最低'}[opts.mode])
   ];
+  lines.push('落地后预留 '+opts.domesticExit+' 分钟，跨境 '+opts.borderExit+' 分钟。换乘至少 '+opts.changeMinutes+' 分钟。',
+   '接驳 '+(opts.coverTransfers?'已含':opts.linkFare?'每段 ¥'+opts.linkFare:'待核价')+' · 市内交通 '+(opts.coverLocal?'已含':opts.rideFare?'每段 ¥'+opts.rideFare:'待核价')+' · 行李 '+(opts.bagFare?'每张 ¥'+opts.bagFare:'待核价'));
+  const selectedProfile=[...$('decisionProfile').options].find(o=>o.value===opts.decisionProfile);
+  if(selectedProfile)lines.push('排序侧重 · '+selectedProfile.textContent);
+  if(opts.includeFlex)lines.push(opts.flexNights?'弹性日期 · 各站可增减一晚':'弹性日期 · 整程顺延');
   if(opts.compare)lines.push('比价平台 · '+(opts.providers.map(id=>TravelCompare.names[id]).join('、')||'未选择'));
   for(const text of lines){const line=document.createElement('p');line.textContent=text;body.append(line)}
  }
@@ -185,7 +198,7 @@
   $('priceSource').value='auto';$('start').value=plan.start;$('end').value=plan.end;
   Picker.reset();locationInputs.clear();savedAutomaticPricing=null;
   snapshot=next;setup();
-  for(const id of [...numbers,...selects,'busClock'])$(id).value=r.prefs[id];
+  for(const id of [...numbers,...selects,...charges,...hoursKeys,'busClock'])$(id).value=r.prefs[id];
   for(const id of flags)$(id).checked=r.prefs[id];
   stations=plan.stations;
   rules();quoteOptions();Picker.restoreVisits(r.visits);PickMap.reload();

@@ -88,7 +88,7 @@ function showChoices(r,labels,selectedIndex){
  if(!r.config.visits.length&&!pending)notes.push('未选景点，通勤和净游玩待核实。仅比较 9 至 20 时的可用时段。');
  else if(r.config.visits.length){
   if(route.fallback)notes.push(route.fallback);
-  notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.source==='regional'?'公交按各站参考时刻或日本铁路网估算，各天沿用。请复核首末班及营业时间。':route.mode==='transit'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source!=='offline'?(route.source==='AMap'?'高德 · ':'OSRM · ')+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
+  notes.push(route.source==='manual'?'按手填公交总耗时排程。':route.source==='regional'?'柏林和瑞士先用参考时刻排程，再按计划出发时间复核。日本按铁路网估时，首末班待核实。':route.mode==='transit'?'高德公交 / 地铁，按各站参考时刻查询，含步行与等车，不随实际出发时刻更新。':route.source!=='offline'?(route.source==='AMap'?'高德 · ':'OSRM · ')+(route.mode==='walk'?'步行':'驾车')+'路网时间，不含实时路况和停车。':'离线估算 · 直线距离按 25 公里/小时换算，未查询路网。');
   const distances=Object.values(route.tables).flatMap(t=>t.snap);
   if(distances.length)notes.push('候选地点至路网最远约 '+Math.max(...distances)+' 米，接驳未计入。');
   const unsure=r.config.visits.filter(p=>p.autoHours&&!p.hours.rules);
@@ -98,7 +98,16 @@ function showChoices(r,labels,selectedIndex){
   if(r.config.excludedHotels)notes.push('已排除未定位的酒店。可在第 4 步补充位置后重新比较。');
  }
  if(r.pricing.mode==='demo')notes.push('机酒价格为示例，未指定酒店时使用模拟坐标。');
+ const missing=v.legs.reduce((n,l)=>n+l.charges.pending.length,0)+v.stays.reduce((n,st)=>n+(st.cityFares?.unknown||0),0);
+ const uncertain=v.legs.some(l=>!l.outTransfer||[l.outTransfer,l.inTransfer].some(t=>['manual','rail-estimate','OSRM'].includes(t.source)));
+ if(missing)notes.push('有 '+missing+' 项费用待核价，尚未计入总费用和预算判断。');
+ if(uncertain)notes.push('部分机场接驳为估计或备用时长，请核实首末班及实际路况。');
+ if(v.checkedRides)notes.push('已按出发时间复核 '+v.checkedRides+' 段市内班次。');
+ if(v.pendingRides)notes.push(v.pendingRides+' 段市内班次尚未复核，沿用参考时刻。');
  $('qualityNote').textContent=notes.join(' ');
+ const warnings=$('journeyWarning');
+ warnings.hidden=!(missing||uncertain||v.pendingRides);
+ warnings.textContent=[missing?'待核价 '+missing+' 项，未计入预算。':'',uncertain?'部分接驳为估时，请核对首末班。':'',v.pendingRides?v.pendingRides+' 段市内班次待核实。':''].join(' ');
  if(pending||r.config.excludedHotels||route?.fallback)$('calculationNotes').open=true;
  const bar=$('shortcuts');bar.replaceChildren();
  for(const [i,items] of labels)for(const item of items){

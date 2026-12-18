@@ -133,6 +133,7 @@
     v.feasible=false;v.reasons.push(st.name+'扣除往返通勤后仅余 '+st.play.toFixed(1)+' h，低于 '+st.minPlay+' h');
    }
   }
+  TravelGA.journey.cityCosts(v,c);
   let fatigue=0;
   for(const leg of v.legs){
    const early=Math.max(0,8-hourOf(leg.leave)),late=Math.max(0,hourOf(leg.reach)-21);
@@ -346,13 +347,15 @@
   const shuffle=a=>{a=a.slice();for(let i=a.length-1;i;i--){const j=int(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
   const nightsOf=id=>c.cities[id].min+int(c.cities[id].max-c.cities[id].min+1);
   const make=()=>({route:shuffle(ids),nights:Object.fromEntries(ids.map(id=>[id,nightsOf(id)])),hotel:Object.fromEntries(ids.map(id=>[id,int(o.gene)])),flight:Array.from({length:ids.length+1},()=>int(o.gene)),offset:int(c.flex+1)});
-  const clone=g=>({route:g.route.slice(),nights:{...g.nights},hotel:{...g.hotel},flight:g.flight.slice(),offset:g.offset});
+  const clone=g=>({...g,route:g.route.slice(),nights:{...g.nights},hotel:{...g.hotel},flight:g.flight.slice(),offset:g.offset});
   let fe=0;const cache=new Map(),archive=[];
   const dated=ids.every(id=>c.cities[id].arrivalDate),order=dated?ids.slice().sort((x,y)=>c.cities[x].arrivalDate.localeCompare(c.cities[y].arrivalDate)):ids;
   // 只有日期窗口能证明先后顺序时，才固定路线。
   const uniqueOrder=dated&&order.every((id,i)=>!i||
    Date.parse(c.cities[order[i-1]].arrivalDate)+c.cities[order[i-1]].flex*DAY<Date.parse(c.cities[id].arrivalDate));
-  const assess=g=>{if(alg.repair&&uniqueOrder)g.route=order.slice();fe++;const k=JSON.stringify(g);let v=cache.get(k);if(!v){v=evaluate(g,s,c,ctx);cache.set(k,v);if(alg.archive)remember(archive,{g,v});}return {g,v};};
+  const dates=c.dateOptions;
+  const assess=g=>{if(dates)TravelGA.setDate(g,c,g.dateIndex??int(dates.length));
+    else if(alg.repair&&uniqueOrder)g.route=order.slice();fe++;const k=JSON.stringify(g);let v=cache.get(k);if(!v){v=evaluate(g,s,c,ctx);cache.set(k,v);if(alg.archive)remember(archive,{g,v});}return {g,v};};
   // 交叉：路线采用单切点顺序交叉，其余基因均匀交叉。
   function crossover(a,b){
    const g=clone(a);
@@ -361,7 +364,7 @@
     g.route=head.concat(b.route.filter(id=>!head.includes(id)));
     for(const id of ids)if(random()<.5){g.nights[id]=b.nights[id];g.hotel[id]=b.hotel[id];}
     g.flight=g.flight.map((x,i)=>random()<.5?x:b.flight[i]);
-    if(random()<.5)g.offset=b.offset;
+    if(random()<.5){g.offset=b.offset;if(dates)g.dateIndex=b.dateIndex;}
    }
    return g;
   }
@@ -373,7 +376,7 @@
    const move=(x,n)=>alg.step&&n>1&&random()<o.stepShare?neighbor(x,n,(random()<.5?-1:1)*(1+int(2))):int(o.gene);
    if(random()<o.pm){const i=int(g.flight.length);g.flight[i]=move(g.flight[i],parent.legs[i]?.optionCount);}
    if(random()<o.pm){const id=ids[int(ids.length)];g.hotel[id]=move(g.hotel[id],parent.stays.find(t=>t.city===id)?.optionCount);}
-   if(random()<o.pm)g.offset=int(c.flex+1);
+   if(random()<o.pm){if(dates)g.dateIndex=int(dates.length);else g.offset=int(c.flex+1);}
    return g;
   }
   const better=(a,b)=>alg.base==='nsga2'?(a.rank<b.rank||a.rank===b.rank&&a.crowd>b.crowd):alg.base==='nsga3'?a.rank<b.rank:a.F<b.F;
@@ -394,6 +397,7 @@
      const g=clone(cur.g),r=random(),dir=random()<.5?-1:1;
      if(r<.4){const id=ids[int(ids.length)];g.hotel[id]=(g.hotel[id]+dir+o.gene)%o.gene;}
      else if(r<.8){const i=int(g.flight.length);g.flight[i]=(g.flight[i]+dir+o.gene)%o.gene;}
+     else if(dates)g.dateIndex=(g.dateIndex+dir+dates.length)%dates.length;
      else g.offset=Math.max(0,Math.min(c.flex,g.offset+dir));
      const next=assess(g);pool.push(next);
      const delta=score(next.v)-score(cur.v);
@@ -405,7 +409,15 @@
   }
   let P=[];
   // 以计划顺序试探每个日期的最低价组合，再逐段尝试次低价；至少三分之二保持随机初始化。
-  if(alg.cheap){
+  if(dates){
+   // Start with a cheap representative of each fully priced date combination.
+   // Spread seeds across the date window when population size is limited.
+   const count=Math.min(dates.length,N,maxFE);
+   for(let i=0;i<count;i++){
+    const index=count===1?0:Math.round(i*(dates.length-1)/(count-1));
+    P.push(assess({dateIndex:index,hotel:Object.fromEntries(ids.map(id=>[id,0])),flight:Array(ids.length+1).fill(0)}));
+   }
+  }else if(alg.cheap){
    const cap=Math.min(Math.floor(N/3),maxFE);
    for(let k=-1;k<ids.length+1&&P.length<cap;k++){
     for(let offset=0;offset<=c.flex&&P.length<cap;offset++){

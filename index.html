@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
-<link rel="stylesheet" href="leaflet.css?v=mob1213"><link rel="stylesheet" href="maplibre-gl.css?v=mob1213">
-<link rel="stylesheet" href="style.css?v=hist1213">
+<link rel="stylesheet" href="leaflet.css?v=131218"><link rel="stylesheet" href="maplibre-gl.css?v=131218">
+<link rel="stylesheet" href="style.css?v=131218">
+<link rel="stylesheet" href="intermodal.css?v=131218"><link rel="stylesheet" href="decision-memory.css?v=131218">
 </head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -149,9 +150,30 @@
               <label>接驳备用时长 (小时)<input id="ground" type="number" min="0" value="1" step="0.5"></label>
               <label>起飞前提前到 (小时)<input id="buffer" type="number" min="0" value="2" step="0.5"></label>
             </div>
+            <p class="tip">中转上限用于已提供的候选。携程扩展只采集直飞，中转需另行录入。以下预留值均可调整。</p>
+            <div class="two">
+              <label>同一国家或地区落地后（分钟）<input id="domesticExit" type="number" min="0" max="360" value="20"></label>
+              <label>跨境入境及取行李（分钟）<input id="borderExit" type="number" min="0" max="360" value="60"></label>
+              <label>公交换乘至少（分钟）<input id="changeMinutes" type="number" min="0" max="360" value="5"></label>
+            </div>
             <label>机场接驳<select id="airportMode"><option value="auto">自动 · 按机场与住宿位置</option><option value="fixed">只用备用时长</option></select></label>
             <label>出发地附近坐标（可选，纬度,经度）<input id="homePoint" placeholder="例如 39.9042,116.4074" autocomplete="off"></label>
-            <p class="tip">自动接驳默认用 OSRM 驾车。选择公交后，日本用铁路网估时，柏林和瑞士查班次，其余地区接驳仍用驾车。会向相应服务发送路线坐标，建议填附近公共地点。缺少机场、位置或路线时用备用时长。手填及离线模式只用备用时长。请另留出入境和行李时间，地面票价未单独计入。</p>
+            <p class="tip">自动接驳默认用 OSRM 驾车。选择公交后，日本用铁路网估时，柏林和瑞士查班次，其余地区接驳仍用驾车。会向相应服务发送路线坐标，建议填附近公共地点。缺少机场、位置或路线时用备用时长。手填及离线模式只用备用时长。实际查不到可用班次时排除该接驳，接口失败时会标记待核实。</p>
+            <div class="two">
+              <label>接驳最早出发（选填）<input type="time" id="firstRide"></label>
+              <label>接驳最晚出发（选填）<input type="time" id="lastRide"></label>
+            </div>
+            <p class="tip">只在各机场适用相同首末班限制时填写。按当地离店或落地出站后出发的时刻筛选，支持跨午夜。柏林和瑞士另按班次查接驳及换乘，其他地区请自行核实。</p>
+            <h3>交通附加费用</h3>
+            <p class="tip">按全体出行人合计，单位为人民币。先用逐段费用，缺价时用以下估算。留空表示待核实，确认免费或不需要请填 0。</p>
+            <div class="two">
+              <label>单次机场接驳<input type="number" id="linkFare" min="0" max="100000" step="0.01" placeholder="待核实"></label>
+              <label>单段市内通勤<input type="number" id="rideFare" min="0" max="100000" step="0.01" placeholder="待核实"></label>
+              <label>每张机票额外行李费<input type="number" id="bagFare" min="0" max="100000" step="0.01" placeholder="待核实"></label>
+            </div>
+            <label class="charge-rule"><input type="checkbox" id="coverLocal" checked> 当地花费已含市内通勤</label>
+            <label class="charge-rule"><input type="checkbox" id="coverTransfers"> 当地花费已含机场和车站接驳</label>
+            <p class="tip">已包含的项目不再另加。市内交通按排入行程的实际路段收费，步行免费。到站城际票、对应两端接驳和行李归入该站，返程仅计全程预算。</p>
             <p class="tip">出门与到达时间均按所在城市的当地时间。境外航段可跨日，请按抵达当地的日期填写入住日，回程需在假期结束前到家。</p>
           </div>
           <div class="group">
@@ -259,6 +281,7 @@
         </div>
         <div class="tabpane" id="pane-manual" role="tabpanel" aria-labelledby="tab-manual" hidden></div>
         <div class="tabpane" id="pane-ext" role="tabpanel" aria-labelledby="tab-ext" hidden></div>
+        <div id="intermodal"></div>
       </section>
 
       <!-- 第 4 步：生成 -->
@@ -293,7 +316,8 @@
           <div><span>单站最高预算占用率</span><strong id="budgetPressure">—</strong></div>
         </div>
 
-        <div id="timeLedger" hidden></div>
+        <p class="tip" id="journeyWarning" role="status" hidden></p>
+          <div id="timeLedger" hidden></div>
         <p id="pickPrompt" hidden><a href="#places">选择景点，计算游玩时间 →</a></p>
         <section class="card">
           <div class="title"><h3>可选方案</h3><button id="download" type="button" disabled>导出所选方案</button></div>
@@ -347,9 +371,11 @@
     <a href="extension-privacy.html">隐私与数据</a>
   </footer>
 </main>
-<script src="international.js?v=mob1213"></script><script src="engine.js?v=mob1213"></script><script src="daily-aco.js?v=mob1213"></script><script src="moea.js?v=mob1213"></script><script src="query-plan.js?v=mob1213"></script><script src="region-spellings.js?v=mob1213"></script><script src="regions.js?v=mob1213"></script><script src="intercity-example.js?v=mob1213"></script><script src="app.js?v=hist1213"></script><script src="domestic.js?v=mob1213"></script><script src="transit.js?v=mob1213"></script><script src="routes.js?v=mob1213"></script><script src="airport-data.js?v=mob1213"></script><script src="airports.js?v=mob1213"></script><script src="rail-data.js?v=mob1213"></script><script src="rail-network.js?v=mob1213"></script><script src="mobility.js?v=mob1213"></script><script src="hours.js?v=mob1213"></script><script src="map-base.js?v=mob1213"></script><script src="pick-map.js?v=mob1213"></script><script src="picker.js?v=hist1213"></script><script src="preferences.js?v=mob1213"></script><script src="quote-entry.js?v=mob1213"></script><script src="quote-ingest.js?v=mob1213"></script><script src="extension-compat.js?v=mob1213"></script><script src="extension-client.js?v=hist1213"></script><script src="vision-schema.js?v=mob1213"></script><script src="screenshot-estimates.js?v=hist1213"></script><script src="screenshot-inbox.js?v=hist1213"></script><script src="ui.js?v=hist1213"></script>
-<script src="partner-links.js?v=mob1213"></script><script src="flyai.js?v=mob1213"></script><script src="qunar.js?v=mob1213"></script><script src="compare.js?v=mob1213"></script><script src="quote-paste.js?v=mob1213"></script><script src="compare-ui.js?v=hist1213"></script>
-<script src="journal.js?v=mob1213"></script>
-<script src="route-history.js?v=hist1213"></script>
+<script src="international.js?v=131218"></script><script src="journey.js?v=131218"></script><script src="engine.js?v=131218"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=131218"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=131218"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=131218"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=131218"></script><script src="quote-entry.js?v=131218"></script><script src="quote-ingest.js?v=131218"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=131218"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=131218"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=131218"></script>
+<script src="partner-links.js?v=131218"></script><script src="flyai.js?v=131218"></script><script src="qunar.js?v=131218"></script><script src="compare.js?v=131218"></script><script src="quote-paste.js?v=131218"></script><script src="compare-ui.js?v=131218"></script>
+<script src="journal.js?v=131218"></script>
+<script src="route-history.js?v=131218"></script>
+<script src="intermodal.js?v=131218"></script>
+<script src="decision-memory.js?v=131218"></script>
 </body>
 </html>

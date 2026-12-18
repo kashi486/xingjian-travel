@@ -47,17 +47,23 @@ const Transit=(()=>{
   for(const t of data.route?.transits||[]){
    const seconds=Number(t.cost?.duration??t.duration),metres=Number(t.distance);
    if(!Number.isFinite(seconds)||seconds<=0||!Number.isFinite(metres)||metres<=0)continue;
-   const parts=[];let rides=0,unsupported=false;
+   const parts=[];let rides=0,unsupported=false,fares=[];
    for(const s of t.segments||[]){
     if(s.taxi?.distance||s.railway?.name)unsupported=true;
     if(Number(s.walking?.distance)>0)parts.push('步行 '+Math.round(s.walking.distance)+' 米');
     const line=s.bus?.buslines?.[0]??s.bus?.busline?.[0];
     if(line?.name){
      rides++;
+     // AMap v5 reports transit_fee per segment. A missing segment is
+     // unknown, not a free ride. Do not sum alternative lines in a segment.
+     const raw=s.cost?.transit_fee;
+     if((typeof raw==='string'&&/^\d+(\.\d{1,2})?$/.test(raw))||(Number.isFinite(raw)&&raw>=0))
+      fares.push(Math.round(Number(raw)*100));
      parts.push([line.departure_stop?.name,line.name,line.arrival_stop?.name].filter(Boolean).join(' → '));
     }
    }
-   if(!unsupported&&parts.length)return {km:metres/1000,time:Math.ceil(seconds/60),details:parts.join(' · '),rides};
+   const fee=fares.length===rides?fares.reduce((a,b)=>a+b,0)/100:null;
+   if(!unsupported&&parts.length)return {...(rides&&Number.isFinite(fee)&&fee>=0?{fare:fee}:{}),...(!rides?{walkOnly:true}:{}),km:metres/1000,time:Math.ceil(seconds/60),details:parts.join(' · '),rides};
   }
   return null;
  }

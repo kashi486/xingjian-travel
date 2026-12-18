@@ -1,0 +1,20 @@
+#intermodal{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}
+#imPanel>summary{color:var(--brand-dark);font-weight:650}
+#imCount:not(:empty){display:inline-block;background:var(--brand-soft);border-radius:16px;padding:2px 12px;margin-left:6px}
+#imForm{display:grid;gap:14px;margin-top:16px;min-width:0}
+#imForm>*{min-width:0}
+#imForm p,#imList p{margin:0;line-height:1.6}
+#imForm h3{margin:5px 0 0}
+#imForm .actions{margin:0}
+#imForm .im-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+#imForm label{min-width:0}
+#imForm [type=datetime-local]{min-width:0;width:100%}
+#imOnline,#imImport{padding:12px;background:#f0f7f9;border-radius:14px}
+#imOnline p:not(:empty),#imImport p,#imImport label{margin-top:10px}
+#imResults{display:grid;gap:6px}
+#imResults:not(:empty){margin-top:10px}
+#imResults button{text-align:left;justify-content:flex-start;white-space:normal}
+#imList .im-entry{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0;border-bottom:1px dashed var(--line-strong)}
+#imList .im-entry>div{flex:1 1 300px;min-width:0}
+#imFx{border-top:1px solid var(--line-strong);margin-top:12px;padding-top:12px}
+#imFx .actions{margin-top:12px}
