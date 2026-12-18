@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css?v=131218"><link rel="stylesheet" href="maplibre-gl.css?v=131218">
-<link rel="stylesheet" href="style.css?v=r140">
+<link rel="stylesheet" href="style.css?v=r150">
 <link rel="stylesheet" href="intermodal.css?v=131218b"><link rel="stylesheet" href="decision-memory.css?v=131218b">
 </head>
 <body>
@@ -74,7 +74,12 @@
 <dialog id="tools" aria-labelledby="toolTitle">
   <div class="title"><h2 id="toolTitle">报价扩展</h2><form method="dialog"><button aria-label="关闭"><svg class="ico"><use href="#ico-x"/></svg></button></form></div>
   <div id="toolInfo"></div>
-  <div class="actions"><a class="primary" href="xingjian-extension.zip?v=0.14.0" download>下载扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.14.0" download>Mac 本机服务</a></div>
+  <div class="flyai-entry">
+    <button type="button" id="toolFlySettings" data-flyai-settings>飞猪 API 设置 ↗</button>
+    <span>在个人版扩展中保存密钥、测试连接。</span>
+  </div>
+  <p id="toolFlyNotice" class="hint" role="status" hidden></p>
+  <div class="actions"><a class="primary" href="xingjian-extension.zip?v=0.15.0" download>下载扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.15.0" download>Mac 本机服务</a></div>
   <div class="actions"><a href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><a href="extension-privacy.html" target="_blank" rel="noopener">数据与隐私</a><button id="checkTools" type="button">检测连接</button></div>
 </dialog>
 <main id="top">
@@ -425,8 +430,8 @@
     <a href="extension-privacy.html">隐私与数据</a>
   </footer>
 </main>
-<script src="international.js?v=131218"></script><script src="journey.js?v=r140"></script><script src="engine.js?v=r140"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=r140"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=r140"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=r140"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=r140"></script><script src="quote-entry.js?v=131218"></script><script src="quote-ingest.js?v=r140"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=r140"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=r140"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=r140"></script>
-<script src="partner-links.js?v=r140"></script><script src="flyai.js?v=r140"></script><script src="qunar.js?v=131218"></script><script src="compare.js?v=r140"></script><script src="quote-paste.js?v=131218"></script><script src="compare-ui.js?v=r140"></script>
+<script src="international.js?v=131218"></script><script src="journey.js?v=r140"></script><script src="engine.js?v=r140"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=r140"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=r140"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=r140"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=r140"></script><script src="quote-entry.js?v=131218"></script><script src="quote-ingest.js?v=r140"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=r150"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=r140"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=r140"></script>
+<script src="partner-links.js?v=r140"></script><script src="flyai.js?v=r140"></script><script src="qunar.js?v=131218"></script><script src="compare.js?v=r140"></script><script src="quote-paste.js?v=131218"></script><script src="compare-ui.js?v=r150"></script>
 <script src="journal.js?v=r140"></script>
 <script src="route-history.js?v=131218"></script>
 <script src="intermodal.js?v=r140"></script>

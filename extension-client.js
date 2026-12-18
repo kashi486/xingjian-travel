@@ -6,7 +6,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <p id="flexSummary" role="status"></p>
  <div id="flexPrices"></div>
 </div>
-<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.14.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.14.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.15.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.15.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
 <div id="extPlan" aria-live="polite"></div>
 <div class="actions"><button id="extQuery" class="primary">查询携程报价</button><button id="extResume" disabled>登录或验证后继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div>
 <div id="extReadback" aria-live="polite"></div>
@@ -142,10 +142,13 @@ function extCodes(){
  $('extPlan').innerHTML=tasks.length>10?'<details><summary>查看 '+tasks.length+' 项查询</summary>'+html+'</details>':html;
  $('extQuery').disabled=extBusy;
  }catch(e){$('extPlan').innerHTML=`<p class="query-error">${esc(e.message)}</p>`;$('extQuery').disabled=true;}}
+const hostedTravelSite='https://kashi486.github.io/xingjian-travel/';
+const localFileNotice='本地文件无法连接报价扩展，请用 Chrome 或 Edge 打开行间正式站。';
 function extCall(action,tasks,context){
+ if(location.protocol==='file:')return Promise.reject(Error(localFileNotice));
  const id=crypto.randomUUID();
  if(action==='QUERY'&&context)context.queryId=id;
- const timeout={HOTEL_POSITIONS:10500,PING:2500,WAKE_COMPANION:8000,CANCEL:4000}[action]||
+ const timeout={OPEN_FLYAI_SETTINGS:4000,HOTEL_POSITIONS:10500,PING:2500,WAKE_COMPANION:8000,CANCEL:4000}[action]||
   Math.max(240000,(tasks?.length||24)*150000);
  return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{
@@ -455,11 +458,39 @@ window.addEventListener('travel-config-change',quoteFormChanged);
 for(const target of [document.querySelector('aside'),$('demo'),$('import'),$('qRestore'),$('includeFlex'),$('flexNights')])target.addEventListener('change',quoteFormChanged);
 for(const target of [$('addCity'),$('cityRules'),$('demo'),$('qRestore')])target.addEventListener('click',quoteFormChanged);extCodes();
 
+function linkToHostedTravel(node){
+ const link=document.createElement('a');
+ link.href=hostedTravelSite;link.target='_blank';link.rel='noopener noreferrer';link.textContent='打开行间正式站 ↗';
+ node.replaceChildren(localFileNotice,' ',link);
+}
+// A user click opens a fixed extension page. The site never handles configuration data.
+document.addEventListener('click',async event=>{
+ const button=event.target.closest?.('button[data-flyai-settings]');
+ if(!button||button.disabled||!event.isTrusted)return;
+ const note=$(button.id==='toolFlySettings'?'toolFlyNotice':'cmpFlyNotice');
+ note.hidden=false;
+ if(location.protocol==='file:'){linkToHostedTravel(note);return;}
+ button.disabled=true;
+ note.textContent='正在打开扩展设置…';
+ try{
+  const ping=await extCall('PING');
+  if(!ping?.flyaiSettings){
+   note.textContent='请使用行间个人版扩展 0.15.0 或更新版本，并更新 Mac 本机服务。重载扩展后刷新网页，或从扩展图标进入设置。';
+   return;
+  }
+  const result=await extCall('OPEN_FLYAI_SETTINGS');
+  if(result?.status!=='opened')throw Error();
+  note.hidden=true;
+  note.textContent='';
+ }catch{
+  note.textContent='请在安装行间个人版扩展的 Chrome 或 Edge 中打开正式站。也可直接点浏览器工具栏的行间图标，选择「飞猪 API 设置」。';
+ }finally{button.disabled=false;}
+});
 const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.14.0',latest:'0.14.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.15.0',latest:'0.15.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);
@@ -471,6 +502,7 @@ async function showExtensionVersion(installed){
   const messages={outdated:'本机文件同步后请重新加载扩展，或更新商店版。',unknown:'无法匹配版本，请检查扩展。',newer:'插件较新，请刷新网站以更新页面。',compatible:'机酒报价协议兼容。',updateAvailable:'当前兼容，可更新插件。',missing:'尚未连接。使用插件采集前请安装或刷新页面。'};
   extensionBanner.dataset.state=state;
   extensionBanner.textContent='机酒插件 '+(installed||'未检测到')+' · 网站最低要求 '+versions.minimum+' · '+messages[state];
+  if(!installed&&location.protocol==='file:')linkToHostedTravel(extensionBanner);
   for(const link of extPanel.querySelectorAll('a[download]'))link.search='?v='+encodeURIComponent(versions.latest);
  } catch {extensionBanner.dataset.state='unknown';extensionBanner.textContent='无法读取插件版本要求，请刷新重试。';}
 }
@@ -486,6 +518,7 @@ async function handshakeExtension(){
  await showExtensionVersion(reply?.status==='connected'?reply.version:null);
  if(sequence!==handshakeSequence)return;
  if(!reply?.localWake){
+  if(location.protocol==='file:'){companionStatus.textContent='';return;}
   companionStatus.textContent=reply?.status==='connected'?'本机识别自动启动需要 0.8.1 或更新的本机版扩展。':'本机识别需要先连接行间的本机版扩展。';
   return;
  }

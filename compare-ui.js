@@ -16,7 +16,8 @@ box.innerHTML=`<div class="cmp-head"><h3>比价平台</h3><span>1 位成人 · 1
 </div>
 <div class="cmp-head"><label class="check"><input type="checkbox" id="cmpRefs">允许携程参考价参与计算</label>
 <div>请另行核对行李、到店税费和优惠资格</div></div>
-<div class="cmp-tools"><button type="button" id="cmpCtrip">查携程全程</button><button type="button" id="cmpFly">查飞猪全程</button><button type="button" id="cmpRestore">恢复上次机酒报价</button></div>
+<div class="cmp-tools"><button type="button" id="cmpCtrip">查携程全程</button><button type="button" id="cmpFly">查飞猪全程</button><button type="button" id="cmpFlySettings" data-flyai-settings>飞猪 API 设置 ↗</button><button type="button" id="cmpRestore">恢复上次机酒报价</button></div>
+<p id="cmpFlyNotice" class="hint" role="status" hidden></p>
 <p id="cmpStatus" role="status" aria-live="polite"></p>
 <section class="cmp-summary" aria-label="比价进度">
  <div class="cmp-head"><strong id="cmpCount"></strong><span id="cmpDates"></span></div>
