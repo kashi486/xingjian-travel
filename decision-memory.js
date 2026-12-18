@@ -193,7 +193,7 @@
  const optionsKey='xingjian.decision-settings.v1',samplesKey='xingjian.decision-samples.v1',pricesKey='xingjian.price-series.v1';
  const controls=document.createElement('details');
  controls.className='help';controls.id='decisionControls';
- controls.innerHTML='<summary>个性化排序与历史价格</summary>'+
+ controls.innerHTML='<summary><svg class="ico" aria-hidden="true"><use href="#ico-slider"/></svg>个性化排序与历史价格<span id="rankingHint"></span></summary>'+
   '<div class="decision-config"><label>排序侧重<select id="decisionProfile"></select></label>'+
   '<label><input type="checkbox" id="decisionLearning">从我点击「选用这套」的方案学习</label>'+
   '<p>仅影响多目标候选的排序，预算和时间限制不变。只在本浏览器保存最近 30 次明确选择的相对得分，停用后保留记录。</p>'+
@@ -244,6 +244,7 @@
   find('decisionProfile').value=opts.profile;
   find('decisionLearning').checked=opts.learning;
   find('decisionPrices').checked=opts.prices;
+  find('rankingHint').textContent=profiles[opts.profile].name+(opts.prices?' · 比价已开':'');
   const w=weights(samples);
   const preferred=criteria.filter(([k])=>w[k]>1.01).sort(([a],[b])=>w[b]-w[a]).map(([,label])=>label);
   find('decisionWeights').textContent='已记录 '+samples.length+' 次'+(preferred.length?' · 较看重'+preferred.slice(0,3).join('、'):'');

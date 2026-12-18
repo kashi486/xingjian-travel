@@ -1,6 +1,8 @@
 #intermodal{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;overflow-wrap:anywhere}
 #imPanel>summary{color:var(--brand-dark);font-weight:650}
-#imCount:not(:empty){display:inline-block;background:var(--brand-soft);border-radius:16px;padding:2px 12px;margin-left:6px}
+#imCount:empty::before{content:"添加班次"}
+#imPanel[open] #imCount:empty{display:none}
+#imPanel[open] #imForm{padding:4px 0 8px}
 #imForm{display:grid;gap:14px;margin-top:16px;min-width:0}
 #imForm>*{min-width:0}
 #imForm p,#imList p{margin:0;line-height:1.6}

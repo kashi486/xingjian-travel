@@ -11,6 +11,15 @@
 #decisionSummary p:empty,#decisionNotice:empty{display:none}
 #decisionPick{color:var(--brand-dark);border-color:#abc9d9}
 #decisionPick[aria-pressed=true]{background:var(--brand);color:#fff}
-#decisionPrice{color:var(--muted);font-size:14px}
-#decisionFeedback{color:var(--brand-dark);font-size:14px}
-#decisionEnable{font-size:14px;padding:5px 10px;margin-top:6px}
+#decisionPrice{color:var(--muted)}
+#decisionFeedback{color:var(--brand-dark)}
+#decisionEnable{padding:7px 12px;margin-top:10px}
+#decisionControls[open]{padding:0 0 14px;background:white;border:1px solid var(--line);border-radius:14px}
+#decisionControls .decision-config{padding:0 16px}
+#decisionControls input[type=checkbox]{width:19px;height:19px;accent-color:var(--brand)}
+#decisionPick{min-height:44px}
+#decisionTitle{font-size:19px}
+#decisionSummary{padding:18px;margin-bottom:18px}
+#decisionSummary p{line-height:1.65}
+#decisionCompare{color:var(--ink)}
+#decisionPrice:not(:empty){border-top:1px dashed #c7dce6;margin-top:12px;padding-top:12px}

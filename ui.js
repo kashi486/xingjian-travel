@@ -100,7 +100,10 @@
   }
   more.addEventListener('click', () => { expanded = !expanded; fold(); });
   new MutationObserver(fold).observe(plans, { childList: true });
-  window.addEventListener('travel-plan-cleared', () => { expanded = false; });
+  window.addEventListener('travel-plan-cleared', () => {
+    expanded = false; result.classList.add('is-empty');
+    byId('journeyWarning').hidden=true;
+  });
 
   // 7. 自动查询只拿到部分报价时，逐项列出缺少的报价，点一下即可在“手动录入”里预填补录。
   const missingBox = byId('missingQuotes');
@@ -309,5 +312,6 @@
   addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(markStep); } }, { passive: true });
   addEventListener('resize', markStep);
   addEventListener('hashchange', markStep);
+  new ResizeObserver(markStep).observe(byId('setup'));
   markStep();
 })();

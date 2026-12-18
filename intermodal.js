@@ -152,7 +152,7 @@ const panel=document.getElementById('intermodal');
 if(!panel)return;
 const labels={seatClass:'座席（可选）',originStation:'出发站',destinationStation:'到达站',service:'车次或班次',airline:'运营方',source:'票价来源（平台名称）',outMinutes:'去车站（分钟）',inMinutes:'离开车站（分钟）',leadMinutes:'提前到站（分钟）',price:'含税票价（元）',outFare:'去车站（元）',inFare:'离开车站（元）'};
 const inputs=keys=>keys.map(k=>'<label>'+labels[k]+'<input id="im-'+k+'" '+(k==='seatClass'?'':'required ')+(amounts.includes(k)?'type="number" step="0.01" min="'+(k==='price'?0.01:0)+'"':durations.includes(k)?'type="number" min="0" max="1440"':'maxlength="120"')+'></label>').join('');
-panel.innerHTML=`<details id="imPanel"><summary>高铁、普通铁路与长途巴士 <span id="imCount"></span></summary>
+panel.innerHTML=`<details id="imPanel"><summary><svg class="ico" aria-hidden="true"><use href="#ico-rail"/></svg>高铁、普通铁路与长途巴士 <span id="imCount"></span></summary>
  <p>添加直达班次，与同日航班一起比较。只在当前页面保留，刷新后需重填。请另外提供实际住宿报价。</p>
  <div id="imList"></div>
  <form id="imForm" autocomplete="off">

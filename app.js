@@ -203,10 +203,59 @@ function localFlightText(leg){
  const airports=info?.originAirport&&info?.destinationAirport?esc(info.originAirport)+' → '+esc(info.destinationAirport)+'<br>':'';
  return airports+esc(leg.departure)+' '+zone(leg.departureZone)+' 起飞<br>'+esc(leg.arrival)+' '+zone(leg.arrivalZone)+' 落地 · 航程 '+spanText(leg.flightMinutes);
 }
+// Folding a station changes the editor only. Route history and the optimizer
+// receive the original fields, including values in collapsed sections.
+const foldedStations=new WeakSet();
+function toggleStation(row,open){
+ const station=stations[Number(row.dataset.index)];
+ if(!station)return;
+ if(open)foldedStations.delete(station);else foldedStations.add(station);
+ row.querySelector('.city-toggle').setAttribute('aria-expanded',String(open));
+ row.querySelector('.city-body').hidden=!open;
+}
+function foldLabel(){
+ $('foldStops').hidden=stations.length<2;
+ $('foldStops').textContent=stations.some(st=>!foldedStations.has(st))?'全部收起':'全部展开';
+}
+$('foldStops').onclick=()=>{
+ const open=stations.every(st=>foldedStations.has(st));
+ for(const row of $('cityRules').children)toggleStation(row,open);
+ foldLabel();
+};
+$('cityRules').addEventListener('click',e=>{
+ const button=e.target.closest('.city-toggle');
+ if(button){
+  toggleStation(button.closest('.city'),button.getAttribute('aria-expanded')!=='true');
+  foldLabel();
+ }
+});
 function rules(){
  worldHint();
- $('cityRules').innerHTML=stations.map((c,i)=>`<div class="city"><div class="title"><b><span class="stop-num">${i+1}</span>${esc(c.name||"选择城市")}</b><button class="remove-city" data-remove="${esc(c.id)}" ${stations.length<=1?'disabled':''}>删除</button></div><div class="two region-select">${regionFields(c)}</div><div class="two"><label>到达日期<input data-city="${esc(c.id)}" data-field="arrivalDate" type="date" value="${c.arrivalDate}"></label><label>离开日期<input data-city="${esc(c.id)}" data-field="departureDate" type="date" value="${c.departureDate}"></label><label>住宿晚数<input value="${Math.max(0,(Date.parse(c.departureDate)-Date.parse(c.arrivalDate))/86400000)||0}" readonly></label></div><div class="three"><label>当地花费（元）<input data-city="${esc(c.id)}" data-field="expectedLocalSpend" type="number" min="0" step="0.01" value="${esc(c.expectedLocalSpend??TravelGA.legacyLocalSpend(snapshot,c.id))}"></label><label>本站预算（元）<input data-city="${esc(c.id)}" data-field="budget" type="number" min="0.01" step="0.01" value="${esc(c.budget)}"></label><label>可推迟（天）<input data-city="${esc(c.id)}" data-field="flex" type="number" min="0" max="7" value="${c.flex}"></label><label>最少可用（小时）<input data-city="${esc(c.id)}" data-field="play" type="number" min="0" value="${c.play}"></label></div></div>`).join('');
- $('addCity').disabled=stations.length>=8;window.dispatchEvent(new Event('travel-config-change'));
+ $('cityRules').innerHTML=stations.map((c,i)=>{
+  const open=!foldedStations.has(c),id=esc(c.id);
+  return `<div class="city" data-index="${i}">
+   <div class="title">
+    <button type="button" class="city-toggle" aria-expanded="${open}" aria-controls="fields-${i}">
+     <span class="stop-num">${i+1}</span>
+     <span class="station-text"><b>${esc(c.name||"选择城市")}</b><span class="station-dates"></span></span>
+     <span class="station-stay"></span><svg class="ico" aria-hidden="true"><use href="#ico-down"/></svg>
+    </button>
+    <button type="button" class="remove-city" data-remove="${id}" aria-label="删除第 ${i+1} 站${esc(c.name||'')}" ${stations.length<=1?'disabled data-locked="true"':''}>删除</button>
+   </div>
+   <div class="city-body" id="fields-${i}" ${open?'':'hidden'}>
+    <div class="two region-select">${regionFields(c)}</div>
+    <div class="two station-period">
+     <label>到达日期<input data-city="${id}" data-field="arrivalDate" type="date" value="${esc(c.arrivalDate)}"></label>
+     <label>离开日期<input data-city="${id}" data-field="departureDate" type="date" value="${esc(c.departureDate)}"></label>
+    </div>
+    <div class="three"><label>当地花费（元）<input data-city="${esc(c.id)}" data-field="expectedLocalSpend" type="number" min="0" step="0.01" value="${esc(c.expectedLocalSpend??TravelGA.legacyLocalSpend(snapshot,c.id))}"></label><label>本站预算（元）<input data-city="${esc(c.id)}" data-field="budget" type="number" min="0.01" step="0.01" value="${esc(c.budget)}"></label><label>可推迟（天）<input data-city="${esc(c.id)}" data-field="flex" type="number" min="0" max="7" value="${c.flex}"></label><label>最少可用（小时）<input data-city="${esc(c.id)}" data-field="play" type="number" min="0" value="${c.play}"></label></div>
+   </div>
+  </div>`;
+ }).join('');
+ $('addCity').disabled=stations.length>=8;
+ $('stopCount').textContent=stations.length+' 站';
+ foldLabel();
+ window.dispatchEvent(new Event('travel-config-change'));
 }
 function station(id,name,i){return {id,name,arrivalDate:addDays($('start').value,i*2),departureDate:addDays($('start').value,i*2+2),budget:5000,expectedLocalSpend:TravelGA.legacyLocalSpend(snapshot,id),flex:2,play:12};}
 function setup(){TravelGA.validate(snapshot);$('routeMode').value='fixed';$('home').innerHTML=snapshot.cities.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');$('homeName').value=snapshot.cities[0].name;homeRegion();stations=snapshot.cities.slice(1,9).map((c,i)=>station(c.id,c.name,i));if(snapshot.defaultTrip){stations.forEach((s,i)=>{s.arrivalDate=addDays($('start').value,Math.floor(i*7/stations.length));s.departureDate=addDays($('start').value,Math.floor((i+1)*7/stations.length));s.flex=0;});}$('source').textContent=`来源：${snapshot.source} ｜采集时间：${snapshot.capturedAt} ｜币种：${snapshot.currency}`;$('modeBadge').textContent=snapshot.mode==='demo'?'合成数据演示':'已导入快照 · 未联网核验';rules();invalidate();}
@@ -276,7 +325,7 @@ function choose(i){cancelAnimationFrame(animation);selected=i;const pricing=resu
  $('play').nextElementSibling.textContent=v.commuteKnown?'仅计安排好的景点停留':'未选景点，尚未扣除市内通勤';
  $('commute').nextElementSibling.textContent=!v.commuteKnown?'选择景点后计算':result.config.routing.mode==='transit'?(result.config.routing.source==='regional'?'各站公交 / 铁路':result.config.routing.source==='manual'?'手填公交时间':'高德公交 / 地铁'):result.config.routing.source!=='offline'?(result.config.routing.source==='AMap'?'高德路网 · ':'OSRM 路网 · ')+(result.config.routing.mode==='walk'?'步行':'驾车'):'离线直线估算';
  $('play').textContent=v.commuteKnown?spanText(v.visitMinutes):hours(v.availablePlay);$('fatigue').textContent=Number.isFinite(v.fatigue)?v.fatigue.toFixed(1)+' 分':'—';$('timeline').className='';const missing=pricing.mode==='demo'?'未提供（演示数据）':'未提供';let html='';
- v.legs.forEach((leg,k)=>{const names=Object.fromEntries(pricing.cities.map(c=>[c.id,c.name]));html+=`<div class="leg">${esc(names[leg.from])} → ${esc(names[leg.to])}<div class="itinerary-detail flight-identity">${TravelJourney.ground(leg)?TravelJourney.names[leg.mode]+'班次':'航班号'}：${esc(leg.number?.trim()||leg.service||missing)}<br>${TravelJourney.ground(leg)?'运营方':'航空公司'}：${esc(leg.airline?.trim()||missing)}</div>${localFlightText(leg)}<br>离店/出门 ${esc(leg.leave)} → 到店/到家 ${esc(leg.reach)} ｜ ${leg.connections?leg.connections+'次中转':TravelJourney.ground(leg)?'直达':'直飞'} ｜ ¥${leg.price}${TravelJourney.ground(leg)?'（'+esc(leg.source||'手填车票')+'）':leg.provenance?.evidence?.internationalFare?'（含税套餐参考价，行李另核）':leg.provenance?.estimated?'（估算）':pricing.automatic?'（含税总价）':''} ｜ 门到门 ${leg.doorHours.toFixed(1)}h${transferText(leg)}</div>`;if(k<v.stays.length){const s=v.stays[k];html+=`<div class="stay"><b>${esc(s.name)} · ${s.nights}晚</b><div class="sub">${esc(s.checkIn)} 入住 → ${esc(s.checkOut)} 退房 ｜${stayTimes(s)}<div class="itinerary-detail hotel-identity">酒店全名：${esc(s.hotel||missing)}${pricing.mode==='demo'?'（演示名称，非真实酒店）':''}<br>房型：${esc(s.roomType||missing)}</div>整段住宿${s.hotelProvenance?.estimated?estimate:''} ¥${s.hotelPrice}${s.hotelProvenance?.verification==='reconciled_checkout_estimate'?'（整段在线支付；'+(s.hotelProvenance.localTaxPending?'住宿税可能到店另付，未计入':s.hotelProvenance.tax==='included'?'页面已标含税':'税费待核对')+(s.hotelProvenance.accountDiscounts?.length?'；优惠资格待核对：'+esc(s.hotelProvenance.accountDiscounts.join('、')):'')+'）':estimate&&s.hotelProvenance?.unitPrice!=null&&s.hotelProvenance.priceUnit!=='stay_total'?'（每晚 ¥'+esc(s.hotelProvenance.unitPrice)+' × '+s.nights+' 晚）':pricing.automatic?'（含税总价）':''} ｜预计当地支出 ¥${s.expectedLocalSpend}${s.cityFares?' · 另计市内交通 ¥'+s.cityFares.paid+(s.cityFares.estimated?'（含 '+s.cityFares.estimated+' 段估算）':'')+(s.cityFares.unknown?'，另有 '+s.cityFares.unknown+' 段待核价':''):''}<br>本站合计 ¥${s.stationCost}（含到站${TravelJourney.ground(leg)?'车票':'机票'} ¥${s.inboundAirfare}） / 预算上限 ¥${s.budget} · 占用 ${percent(s.budgetUtilization)}</div>${scheduleHTML(s)}</div>`;}});
+ v.legs.forEach((leg,k)=>{const names=Object.fromEntries(pricing.cities.map(c=>[c.id,c.name]));html+=`<div class="leg" data-vehicle="${TravelJourney.ground(leg)?esc(leg.mode):'flight'}">${esc(names[leg.from])} → ${esc(names[leg.to])}<div class="itinerary-detail flight-identity">${TravelJourney.ground(leg)?TravelJourney.names[leg.mode]+'班次':'航班号'}：${esc(leg.number?.trim()||leg.service||missing)}<br>${TravelJourney.ground(leg)?'运营方':'航空公司'}：${esc(leg.airline?.trim()||missing)}</div>${localFlightText(leg)}<br>离店/出门 ${esc(leg.leave)} → 到店/到家 ${esc(leg.reach)} ｜ ${leg.connections?leg.connections+'次中转':TravelJourney.ground(leg)?'直达':'直飞'} ｜ ¥${leg.price}${TravelJourney.ground(leg)?'（'+esc(leg.source||'手填车票')+'）':leg.provenance?.evidence?.internationalFare?'（含税套餐参考价，行李另核）':leg.provenance?.estimated?'（估算）':pricing.automatic?'（含税总价）':''} ｜ 门到门 ${leg.doorHours.toFixed(1)}h${transferText(leg)}</div>`;if(k<v.stays.length){const s=v.stays[k];html+=`<div class="stay"><b>${esc(s.name)} · ${s.nights}晚</b><div class="sub">${esc(s.checkIn)} 入住 → ${esc(s.checkOut)} 退房 ｜${stayTimes(s)}<div class="itinerary-detail hotel-identity">酒店全名：${esc(s.hotel||missing)}${pricing.mode==='demo'?'（演示名称，非真实酒店）':''}<br>房型：${esc(s.roomType||missing)}</div>整段住宿${s.hotelProvenance?.estimated?estimate:''} ¥${s.hotelPrice}${s.hotelProvenance?.verification==='reconciled_checkout_estimate'?'（整段在线支付；'+(s.hotelProvenance.localTaxPending?'住宿税可能到店另付，未计入':s.hotelProvenance.tax==='included'?'页面已标含税':'税费待核对')+(s.hotelProvenance.accountDiscounts?.length?'；优惠资格待核对：'+esc(s.hotelProvenance.accountDiscounts.join('、')):'')+'）':estimate&&s.hotelProvenance?.unitPrice!=null&&s.hotelProvenance.priceUnit!=='stay_total'?'（每晚 ¥'+esc(s.hotelProvenance.unitPrice)+' × '+s.nights+' 晚）':pricing.automatic?'（含税总价）':''} ｜预计当地支出 ¥${s.expectedLocalSpend}${s.cityFares?' · 另计市内交通 ¥'+s.cityFares.paid+(s.cityFares.estimated?'（含 '+s.cityFares.estimated+' 段估算）':'')+(s.cityFares.unknown?'，另有 '+s.cityFares.unknown+' 段待核价':''):''}<br>本站合计 ¥${s.stationCost}（含到站${TravelJourney.ground(leg)?'车票':'机票'} ¥${s.inboundAirfare}） / 预算上限 ¥${s.budget} · 占用 ${percent(s.budgetUtilization)}</div>${scheduleHTML(s)}</div>`;}});
  html+=`<p class="sub">${estimate}费用拆分：${v.legs.some(TravelJourney.ground)?'城际票':'航班'} ¥${v.air} ＋ 酒店 ¥${v.lodging} ＋ 预计当地支出 ¥${v.expectedLocalSpend} ＋ 另计交通与行李 ¥${v.extraCost} ＝ ¥${v.cost}。${v.legs.some(TravelJourney.ground)?'已含返程城际票。':'末站返程机票 ¥'+v.legs.at(-1).price+' 已计入全程机票。'}${pricing.comparison?'各项来源和条件见上方明细，税费、行李与优惠以预订时为准。':pricing.internationalFare?'机票取展开后的含税套餐价。请另核托运行李、住宿税与优惠资格。':pricing.checkoutReference?'待核对的住宿费用已随各站金额标出，库存以预订时为准。':estimate?'机票税费、逐晚房价及库存待核对。':''}</p>`;
  $('timeline').innerHTML=html;
  if(pricing.comparison){
@@ -292,14 +341,26 @@ function choose(i){cancelAnimationFrame(animation);selected=i;const pricing=resu
  const labels=result.config.mode!=='single'?tradeoffLabels(result.plans):new Map();
  showChoices(result,labels,i);
  $('plans').innerHTML=result.plans.map((plan,j)=>{
-  const tags=(labels.get(j)||[]).join(' · ');
-  return `<button class="plan ${j===i?'active':''}" data-plan="${j}" aria-pressed="${j===i}"><span>方案 ${j+1} · ${esc(plan.v.legs[0].departure.slice(5,10))} 出发 · ${esc(plan.g.route.map(id=>pricing.cities.find(c=>c.id===id).name).join(' → '))}${tags?'<br>'+tags:''}</span><span>${estimate}¥${plan.v.cost} / ${plan.v.transport.toFixed(1)}h<br>${Number.isFinite(plan.v.commute)?`通勤 ${plan.v.commute.toFixed(1)}h · 净游玩 ${plan.v.netPlay.toFixed(1)}h · 疲劳 ${plan.v.fatigue.toFixed(1)}`:`通勤未知 · 净游玩待核实 · 疲劳 ${plan.v.fatigue.toFixed(1)}`}</span></button>`;
+  const tags=labels.get(j)||[],value=plan.v;
+  const route=plan.g.route.map(id=>pricing.cities.find(c=>c.id===id).name).join(' → ');
+  const commute=Number.isFinite(value.commute)?`通勤 ${spanText(value.commute*60)} · 净游玩 ${spanText(value.netPlay*60)}`:'通勤未知 · 净游玩待核实';
+  return `<button class="plan ${j===i?'active':''}" data-plan="${j}" aria-pressed="${j===i}">
+    <span class="plan-route"><b>方案 ${j+1}</b> · ${esc(value.legs[0].departure.slice(5,10))} 出发 · ${esc(route)}</span>
+    <strong class="plan-price">${estimate}¥${value.cost.toLocaleString('zh-CN')}</strong>
+    <span class="plan-metrics">跨城 ${spanText(value.transport*60)} · ${commute} · 疲劳 ${value.fatigue.toFixed(1)}</span>
+    ${tags.length?'<span class="plan-tags">'+tags.map(t=>'<span>'+esc(t)+'</span>').join('')+'</span>':''}
+  </button>`;
  }).join('');drawMap();drawCharts();$('animate').disabled=$('download').disabled=false;window.dispatchEvent(new Event('travel-plan-selected'));}
 // 生成前检查所有输入：直接指出是哪一站、哪个字段有问题，并标红。
 const daysBetween=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
 function tripProblem(){
  collect();document.querySelectorAll('[aria-invalid="true"]').forEach(e=>e.removeAttribute('aria-invalid'));
- const mark=(...els)=>els.forEach(el=>el&&el.setAttribute('aria-invalid','true'));
+ const mark=(...els)=>els.forEach(el=>{
+  if(!el)return;
+  const row=el.closest('.city');
+  if(row){toggleStation(row,true);foldLabel()}
+  el.setAttribute('aria-invalid','true');
+ });
  const field=(s,f)=>document.querySelector(`[data-city="${CSS.escape(s.id)}"][data-field="${f}"]`);
  const label=(s,i)=>`第 ${i+1} 站${s.name?'（'+s.name+'）':''}`;
  const num=id=>$(id).value===''?NaN:Number($(id).value);
@@ -417,11 +478,16 @@ $('cityRules').addEventListener('change',e=>{
 });
 function invalidateSetup(){
  invalidate();
+ $('status').className='';
+ // Shrink the previous run's price note while editing, before blur can move
+ // the run button between pointerdown and pointerup at the end of the page.
+ $('gaSourceStatus').textContent='尚未计算。';
  $('status').textContent='设置已更新，请重新搜索。';
 }
 // Clear the previous result while editing. Waiting for blur can move the Run button mid-click.
 $('setup').addEventListener('input',e=>{
- if(!busy&&result&&e.target.matches('input[type=number]'))invalidateSetup();
+ if(!busy&&(result||$('status').classList.contains('error'))&&
+    e.target.matches('input[type=number],input[type=date],input[type=time]'))invalidateSetup();
 });
 $('setup').addEventListener('change',e=>{if(!busy&&!e.target.matches('[data-find-city]'))invalidateSetup();});
 $('plans').onclick=e=>{const b=e.target.closest('[data-plan]');if(b)choose(Number(b.dataset.plan));};
