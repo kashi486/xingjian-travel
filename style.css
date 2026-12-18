@@ -291,11 +291,6 @@ canvas{width:100%;display:block}
 #tools .actions{gap:16px;align-items:center;margin-top:20px;margin-bottom:0}
 #tools a{font-weight:600;text-underline-offset:4px}
 #tools #checkTools{margin-left:auto}
-#tools .flyai-entry{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:18px 0;padding-bottom:16px;border-bottom:1px solid var(--line)}
-#tools .flyai-entry span{flex:1 1 145px;font-size:16px;line-height:1.55}
-button[data-flyai-settings]{color:var(--brand-dark);background:#edf5f1;border-color:#c4dcd1;font-weight:600}
-button[data-flyai-settings]:hover{background:#deeee6}
-#toolFlyNotice,#cmpFlyNotice{overflow-wrap:anywhere;line-height:1.6}
 #toolInfo,.extension-state{background:#f1f6f9;padding:14px 18px;border-radius:14px;overflow-wrap:anywhere}
 .extension-state{margin-bottom:20px}
 #companionStatus:not(:empty){margin-top:8px}

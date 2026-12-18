@@ -60,6 +60,9 @@
   prefs.busClock=input.busClock;
   check(Array.isArray(input.providers));
   prefs.providers=TravelCompare.providers.filter(p=>input.providers.includes(p));
+  // Restore an obsolete-only choice to the current defaults. An intentional
+  // empty selection, or any remaining supported choices, must survive.
+  if(input.providers.length&&!prefs.providers.length)prefs.providers=[...TravelCompare.providers];
   prefs.compare=input.compare===true;
   const visits=Picker.checkHistoryVisits(raw.visits,stops);
   return {home,start,end,stops,prefs,visits,legacy:raw.legacy===true};

@@ -212,22 +212,6 @@ async function resolveHotelLocations(s,c,progress){
   row.querySelector('.hits').textContent='已定位 · '+source;
   known.set(item.id,{lat:point.lat,lon:point.lon,locationSource:source});
  }
- // FlyAI supplies a property point without a datum. Only use it as an
- // editable estimate for this exact property, never as a city centroid.
- for(const item of entries){
-  const {h,cityName}=item,point=h.flyPoint;
-  if(h.provenance?.provider!=='飞猪'||!Number.isFinite(point?.lat)||!Number.isFinite(point?.lon)||!TripRoutes.valid(point))continue;
-  const area=TravelWorld.city(cityName);
-  if(area){
-   if(TravelWorld.within(area,point))accept(item,point,'飞猪酒店参考点（按 WGS84 估算）');
-  }else{
-   // Check market proximity as a coarse rejection filter, not a location source.
-   const city=cityName.replace(/市$/,'');
-   if(!city||!h.name.includes(city)||point.lon<73||point.lon>135||point.lat<18||point.lat>54)continue;
-   if(!TravelAirports.forCity(cityName).some(a=>Math.hypot((point.lat-a.lat)*111,(point.lon-a.lon)*111*Math.cos(a.lat*Math.PI/180))<85))continue;
-   accept(item,Domestic.unproject(point),'飞猪酒店参考点（按 GCJ-02 转换估算）');
-  }
- }
  if(online&&entries.length){
   progress('正在按城市和酒店名称核对住宿位置…');
   const old=entries.filter(({h})=>s.automatic&&h.provenance?.provider==='携程'&&/^\d{1,20}$/.test(h.hotel));

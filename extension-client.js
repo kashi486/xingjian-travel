@@ -6,7 +6,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <p id="flexSummary" role="status"></p>
  <div id="flexPrices"></div>
 </div>
-<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.15.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.15.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.16.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.16.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
 <div id="extPlan" aria-live="polite"></div>
 <div class="actions"><button id="extQuery" class="primary">查询携程报价</button><button id="extResume" disabled>登录或验证后继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div>
 <div id="extReadback" aria-live="polite"></div>
@@ -148,7 +148,7 @@ function extCall(action,tasks,context){
  if(location.protocol==='file:')return Promise.reject(Error(localFileNotice));
  const id=crypto.randomUUID();
  if(action==='QUERY'&&context)context.queryId=id;
- const timeout={OPEN_FLYAI_SETTINGS:4000,HOTEL_POSITIONS:10500,PING:2500,WAKE_COMPANION:8000,CANCEL:4000}[action]||
+ const timeout={HOTEL_POSITIONS:10500,PING:2500,WAKE_COMPANION:8000,CANCEL:4000}[action]||
   Math.max(240000,(tasks?.length||24)*150000);
  return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{
@@ -463,34 +463,11 @@ function linkToHostedTravel(node){
  link.href=hostedTravelSite;link.target='_blank';link.rel='noopener noreferrer';link.textContent='打开行间正式站 ↗';
  node.replaceChildren(localFileNotice,' ',link);
 }
-// A user click opens a fixed extension page. The site never handles configuration data.
-document.addEventListener('click',async event=>{
- const button=event.target.closest?.('button[data-flyai-settings]');
- if(!button||button.disabled||!event.isTrusted)return;
- const note=$(button.id==='toolFlySettings'?'toolFlyNotice':'cmpFlyNotice');
- note.hidden=false;
- if(location.protocol==='file:'){linkToHostedTravel(note);return;}
- button.disabled=true;
- note.textContent='正在打开扩展设置…';
- try{
-  const ping=await extCall('PING');
-  if(!ping?.flyaiSettings){
-   note.textContent='请使用行间个人版扩展 0.15.0 或更新版本，并更新 Mac 本机服务。重载扩展后刷新网页，或从扩展图标进入设置。';
-   return;
-  }
-  const result=await extCall('OPEN_FLYAI_SETTINGS');
-  if(result?.status!=='opened')throw Error();
-  note.hidden=true;
-  note.textContent='';
- }catch{
-  note.textContent='请在安装行间个人版扩展的 Chrome 或 Edge 中打开正式站。也可直接点浏览器工具栏的行间图标，选择「飞猪 API 设置」。';
- }finally{button.disabled=false;}
-});
 const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.15.0',latest:'0.15.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.16.0',latest:'0.16.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);

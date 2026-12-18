@@ -53,15 +53,10 @@
  function flight(provider,t){
   const day=date(t.date),a=endpoint(city(t.fromName),t.fromCode),b=endpoint(city(t.toName),t.toCode);
   if(!a||!b||a.code===b.code){
-   const home=provider==='booking'?'https://www.booking.com/flights/':provider==='agoda'?'https://www.agoda.com/':'https://www.fliggy.com/';
+   const home=provider==='booking'?'https://www.booking.com/flights/':'https://www.agoda.com/';
    return linkTo(home,{},false,'请在机票页选择出发地、目的地和出发日期，查 1 位成人的单程直飞。');
   }
   const note='请核对出发地、目的地、日期和直飞条件，按 1 位成人的含税总价录入。';
-  if(provider==='fliggy'){
-   const overseas=a.iso!=='CN'||b.iso!=='CN';
-   const url=overseas?'https://sijipiao.fliggy.com/ie/flight_search_result.htm':'https://sjipiao.fliggy.com/flight_search_result.htm';
-   return linkTo(url,{tripType:0,depCity:a.code,arrCity:b.code,depDate:day,depCityName:a.name,arrCityName:b.name},true,note);
-  }
   if(provider==='agoda'){
    // Agoda's airport selector requires airport codes. A metropolitan code
    // (e.g. SHA) must not silently constrain a city search to one airport.
@@ -77,7 +72,6 @@
  function hotel(provider,t){
   const name=city(t.cityName),checkin=date(t.checkIn),checkout=date(t.checkOut);
   if(checkin>=checkout)throw Error('退房日应晚于入住日');
-  if(provider==='fliggy')return linkTo('https://www.fliggy.com/',{tab:'hotel'},false,'请在酒店页选择城市和入住、退房日期，查询 1 位成人、1 间房。');
   const destination=destinations.get(name);
   const place=world()?.city(name);
   const region=place?.iso&&countries?.of(place.iso);
@@ -93,7 +87,7 @@
    !!destination,(destination?'若目的地为空，请重新选择城市。':'请在酒店搜索框选择城市并设置日期。')+note);
  }
  function link(provider,task){
-  if(!['fliggy','booking','agoda'].includes(provider))throw Error('不支持的查价平台');
+  if(!['booking','agoda'].includes(provider))throw Error('不支持的查价平台');
   if(task?.type==='flight')return flight(provider,task);
   if(task?.type==='hotel')return hotel(provider,task);
   throw Error('请先选择机票或酒店');

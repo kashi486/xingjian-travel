@@ -4,10 +4,9 @@
 const node=typeof module==='object'&&module.exports;
 const world=node?require('./international.js'):root.TravelWorld;
 const ingest=node?require('./quote-ingest.js'):root.TravelQuoteIngest;
-const flyai=node?require('./flyai.js'):root.TravelFlyai;
 const airports=node?require('./airports.js'):root.TravelAirports;
-const names=Object.freeze({ctrip:'携程',fliggy:'飞猪',qunar:'去哪儿',booking:'Booking.com',agoda:'Agoda'});
-const providers=Object.keys(names);
+const names=Object.freeze({ctrip:'携程',qunar:'去哪儿',booking:'Booking.com',agoda:'Agoda'});
+const providers=Object.freeze(Object.keys(names));
 const key=t=>JSON.stringify(t.type==='flight'?['f',t.fromName,t.toName,t.date,t.arrivalDate||'',t.returnBy||'']:['h',t.cityName,t.checkIn,t.checkOut]);
 const label=t=>t.type==='flight'?t.fromName+' → '+t.toName+' · '+t.date:t.cityName+'酒店 · '+t.checkIn+' 至 '+t.checkOut;
 const fresh=(at,now=Date.now())=>typeof at==='string'&&Date.parse(at)<=now+60000&&now-Date.parse(at)<86400000;
@@ -53,8 +52,7 @@ function checked(t,d,now=Date.now()){
  }
  const name=need(d.name,'酒店全名和分店'),roomType=need(d.roomType,'房型');
  if(!world.privateRoom(roomType))throw Error('请选择一间独立客房，不能按床位计价');
- const flyPoint=d.provider==='fliggy'&&d.flyPoint?d.flyPoint:undefined;
- return {id,hotel:id,name,roomType,...(flyPoint?{flyPoint}:{}),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,totalPrice:price,provenance};
+ return {id,hotel:id,name,roomType,city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,totalPrice:price,provenance};
 }
 function identity(row){
  const p=row.provenance;
@@ -65,25 +63,7 @@ function match(t,r){
   (!t.arrivalDate||r.arrival?.slice(0,10)===t.arrivalDate)&&(!t.returnBy||r.arrival?.slice(0,10)<=t.returnBy);
  return r.city===t.city&&r.checkIn===t.checkIn&&r.checkOut===t.checkOut;
 }
-// Live extension observations are a separate, opt-in estimate. Imported files
-// have no reliable capture time and are only offered for manual verification.
-function flyEstimate(t,d,batch,index){
- if(!amount(d.price)||!batch.live||d.currency&&d.currency!=='CNY')return;
- const provenance={provider:names.fliggy,capturedAt:batch.capturedAt,party:{adults:1,children:0,rooms:1},
-  currency:'CNY',estimated:true,verification:'display_estimate',tax:'unknown',inventoryVerified:false,unitPrice:d.price};
- const id='fly-'+batch.id+'-'+index;
- if(t.type==='flight'&&d.basis==='flight'){
-  Object.assign(provenance,flyai.airports(t,d),{basis:'单人直飞展示价，税费和行李待核'});
-  return {id,...flightFields(t,d),provenance};
- }
- if(t.type!=='hotel'||d.basis!=='night')return;
- const nights=(Date.parse(t.checkOut)-Date.parse(t.checkIn))/86400000;
- const totalPrice=Math.round(d.price*100)*nights/100;
- if(!Number.isInteger(nights)||nights<=0||!amount(totalPrice))return;
- Object.assign(provenance,{nights,basis:'每晚起价 ¥'+d.price+' × '+nights+' 晚估算，房型、逐晚房价和税费待核'});
- return {id,hotel:id,...(d.point?{flyPoint:d.point}:{}),name:need(d.name,'酒店名'),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,totalPrice,provenance};
-}
-function matrix({tasks,cities,signature,snapshot:s,entries,enabled=providers,references=false,flyBatches,preview=false,now=Date.now()}){
+function matrix({tasks,cities,signature,snapshot:s,entries,enabled=providers,references=false,preview=false,now=Date.now()}){
  const current=s?.automatic===true&&s.mode==='imported'&&s.automaticSignature===signature&&!!signature&&
   cities.every(c=>s.cities?.some(x=>x.id===c.id&&x.name===c.name));
  return tasks.map(task=>{
@@ -103,17 +83,10 @@ function matrix({tasks,cities,signature,snapshot:s,entries,enabled=providers,ref
       q.provenance.verification==='structural_fields_only')add(q,'ctrip');
    if(task.type==='hotel')for(const q of ingest.referenceStays(task,s))add(q,'ctrip');
   }
-  for(const d of entries)if(d?.taskKey===key(task)){
+  for(const d of entries)if(providers.includes(d?.provider)&&d.taskKey===key(task)){
    try{add(checked(task,d,Date.parse(d.capturedAt)),d.provider,true);}catch{}
   }
-  const batch=flyBatches?.get(key(task));
-  if(batch&&fresh(batch.capturedAt,now)){
-   for(const [i,d] of batch.items.entries()){
-    try{const row=flyEstimate(task,d,batch,i);if(row)add(row,'fliggy');}catch{/* Exclude malformed candidates individually. */}
-   }
-  }
-  // Never let a nightly floor or untaxed fare undercut a checked total
-  // for a leg which is already covered. Keep it visible for review.
+  // Reference prices only fill gaps. A confirmed total takes priority.
   if((preview||references)&&[...seen.values()].some(o=>o.use&&!o.reference)){
    for(const o of seen.values())if(o.reference)o.use=false;
   }

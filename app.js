@@ -437,6 +437,7 @@ if(typeof preparePricingRun==='function'){
 }else{if(typeof assertAutoQuotes==='function')assertAutoQuotes();prepareSnapshot();pricing=snapshot;}
 const estimates=sourceKind==='estimate',runConfig=config(),start=performance.now();
 if(typeof applyFlexDates==='function')applyFlexDates(pricing,runConfig);
+if(typeof activeQuotes==='function')pricing=activeQuotes(pricing);
 // Comparison already includes only tickets in fully priced date combinations.
 if(!pricing.comparison&&window.TravelIntermodal?.active().length){
  if(pricing.mode==='demo')throw Error('车票不能与演示价格混用。请先查询或录入本次行程的实际住宿报价。');
