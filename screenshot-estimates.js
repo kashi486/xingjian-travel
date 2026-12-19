@@ -212,7 +212,7 @@ function reportPrices(context,state,source='',pricing=null,message='') {
     const badge=$('modeBadge'),description=$('source');
     badge.dataset.previous=badge.textContent;description.dataset.previous=description.textContent;
     badge.dataset.runLabel=pricing.comparison&&pricing.estimated?'携程核价 · 含未核参考价':
-      pricing.internationalFare?'境外机酒参考价':used?'截图起价估算':sourceNames[source];
+      pricing.internationalFare?(pricing.estimated?'境外机酒参考价':'含税机酒报价'):used?'截图起价估算':sourceNames[source];
     badge.textContent=badge.dataset.runLabel;
     description.textContent='本次费用依据：'+pricing.source+' ｜采集时间：'+pricing.capturedAt+
       (used?' ｜航班按单人展示价，酒店按单间整段总价或每晚价乘以晚数估算，税费以记录为准。':'');
@@ -291,7 +291,9 @@ function preparePricingRun(context) {
   if (pricing.mode==='imported' && !currentCities().every(c=>pricing.cities.some(old=>old.id===c.id && old.name===c.name)))
     throw Error('所选报价的城市与当前行程不一致，请核对城市或更换来源。');
   if(pricing.flights.some(q=>q.provenance?.evidence?.internationalFare)){
-    pricing={...pricing,internationalFare:true,estimated:true,source:'携程展开的含税套餐与整段住宿金额，行李及当地住宿税另核'};
+    const pending=pricing.flights.some(q=>q.provenance?.evidence?.internationalFare&&!TravelQuoteIngest.verifiedFare(q));
+    pricing={...pricing,internationalFare:true,estimated:!!pricing.estimated||pending,
+      source:pending?'境外航班待核价':pricing.checkoutReference?'携程直飞含税套餐与整段住宿参考价':'携程直飞含税套餐与整段住宿含税报价'};
   }
   return {pricing,source};
 }

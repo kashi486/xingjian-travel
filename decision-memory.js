@@ -92,7 +92,7 @@
  const nonempty=x=>typeof x==='string'&&!!x.trim();
  const demonstration=x=>/演示|示例|非真实报价|合成(?:测试|数据|报价)|\b(?:demo|fixture|synthetic)\b/i.test(x||'');
  function quoteType(p){
-  if(p.verification==='reconciled_checkout_estimate'||p.evidence?.internationalFare)return 'reference';
+  if(p.verification==='reconciled_checkout_estimate'||(p.evidence?.internationalFare&&(p.estimated||!p.evidence.expandedOffer)))return 'reference';
   if(p.estimated)return 'estimated';
   if(p.userConfirmed)return 'confirmed';
   if(p.verification==='structural_fields_only')return 'collected';

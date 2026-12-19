@@ -41,6 +41,12 @@ https://www.cddfct.cn/go-c18.htm
 其他地点从高德地点搜索或 ID 查询读取每周规则，必要时查 OpenStreetMap。不能确认的时段会标记待核实。
 https://lbs.amap.com/api/webservice/guide/api-advanced/newpoisearch
 
+2026-12-20 住宿税核价
+携程房费、优惠与额外税费说明 https://contents.ctrip.com/activitysetupapp/mkt/index/hotelalgorithm
+东京都 https://www.tax.metro.tokyo.lg.jp/kazei/leisure/shuk/shuk_minaoshi
+大阪府 https://www.pref.osaka.lg.jp/o070070/toshimiryoku/syukuhakuzei/index.html
+按每人每晚日元计税房价分档。东京旧税率只用于 2027-04-01 前的住宿，大阪现行税率自 2025-09-01 起适用。实际计税基数缺失时仅提示法定上限，平台补贴与未知汇率均不用于推算税基。未确定的税费不计入严格含税报价。
+
 2026-12-13 日本双城
 东京 TYO（酒店城市 228），大阪 OSA（酒店城市 219），日本 countryId 78。
 https://hotels.ctrip.com/hotel/tokyo228/ · https://hotels.ctrip.com/hotel/Osaka219/
