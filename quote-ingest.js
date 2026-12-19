@@ -38,26 +38,88 @@ function validateHotelCheckout(q,t,party,sourceUrl){
     throw Error('整段税费、在线支付额、到店应付金额或优惠资格尚未核齐');
   }else if(q.totalPrice!==paid)throw Error('参考价与在线支付额不一致');
 }
-// Only use a disclosed per-person, per-night taxable JPY base. A converted
-// selling price or the average after platform discounts is not that base.
-// https://www.tax.metro.tokyo.lg.jp/kazei/leisure/shuk/shuk_minaoshi
-// https://www.pref.osaka.lg.jp/o070070/toshimiryoku/syukuhakuzei/index.html
-function localTaxNote(t,e){
- if(e.localTaxPending!==true||!t.international)return '';
- if(e.localTaxBasis==='explicit_stay_jpy'&&e.localTaxJpy>0&&Number.isSafeInteger(e.localTaxJpy))
-  return '到店另付住宿税 '+e.localTaxJpy+' 日元，未折算进人民币';
- const nights=(Date.parse(t.checkOut)-Date.parse(t.checkIn))/86400000;
- const note=e.localTaxDisclosure==='excluded'?'住宿税另计':'住宿税待核';
- const tokyo=t.cityName==='东京'&&t.checkIn>='2025-09-01'&&t.checkOut<='2027-04-01';
- const osaka=t.cityName==='大阪'&&t.checkIn>='2025-09-01';
- if(!tokyo&&!osaka)return note+'，未计入';
- const bases=e.taxableNightlyJpy;
- if(e.localTaxDisclosure==='excluded'&&Array.isArray(bases)&&bases.length===nights&&
-    bases.every(n=>Number.isSafeInteger(n)&&n>0)){
-  const taxes=bases.map(n=>tokyo?(n<10000?0:n<15000?100:200):(n<5000?0:n<15000?200:n<20000?400:500));
-  return '按逐晚日元计税房价计算住宿税 '+taxes.reduce((a,b)=>a+b,0)+' 日元，未折算进人民币';
+// Tokyo and Osaka assess tax per person per night, on a JPY base that
+// excludes consumption tax and meals. A CNY checkout price is not this base.
+// Tokyo: https://www.my.metro.tokyo.lg.jp/w/008-20260630-260454292
+// Osaka: https://www.pref.osaka.lg.jp/o070070/toshimiryoku/syukuhakuzei/index.html
+function jpSchedule(t,date){
+ if(!t.international||String(t.countryId)!=='78'||date<'2025-09-01'||t.checkIn>=t.checkOut)return null;
+ if(t.cityName==='东京'&&String(t.cityId)==='228'){
+  // From April 2027 the per-night base is truncated to 100 yen before
+  // applying 3%. The revised law does not provide a flat maximum.
+  // https://www.tax.metro.tokyo.lg.jp/kazei/leisure/shuk/jigyousha/qa Q28–29
+  if(date>='2027-04-01')return {percent:true};
+  return {bands:[[0,0],[10000,100],[15000,200]]};
  }
- return note+'，缺少逐晚日元计税房价，按当地税率每人 '+nights+' 晚最多 '+nights*(tokyo?200:500)+' 日元，未计入';
+ if(t.cityName==='大阪'&&String(t.cityId)==='219')return {bands:[[0,0],[5000,200],[15000,400],[20000,500]]};
+ return null;
+}
+function yenPair(pairs){
+ if(!Array.isArray(pairs)||!pairs.length||pairs.length>8)return null;
+ const list=[];
+ for(const p of pairs){
+  if(!Number.isSafeInteger(p?.yen)||p.yen<100||p.yen>1e7||!Number.isFinite(p.cny)||p.cny<=0||p.cny>=p.yen||Math.abs(p.cny*100-Math.round(p.cny*100))>1e-6)return null;
+  list.push({yen:p.yen,cny:p.cny});
+ }
+ // Do not convert when advertised equivalences contradict each other.
+ const best=list.sort((a,b)=>b.yen-a.yen)[0];
+ return list.every(p=>Math.abs(p.cny-p.yen*best.cny/best.yen)<=0.011)?best:null;
+}
+function applyYenPair(charge,pair){
+ if(!charge||!pair||!charge.maxJpy)return charge;
+ // Use the seller's displayed equivalence, rounded up to one fen. This
+ // is a budgeting conversion only, never a substitute for the hotel tax.
+ const product=charge.maxJpy*Math.round(pair.cny*100);
+ if(!Number.isSafeInteger(product))return charge;
+ const cents=Math.ceil(product/pair.yen);
+ return {...charge,fx:pair,reserveCny:cents/100};
+}
+function lodgingTax(t,e){
+ if(!t.international||e.localTaxPending!==true)return null;
+ const nights=(Date.parse(t.checkOut)-Date.parse(t.checkIn))/86400000;
+ if(!Number.isInteger(nights)||nights<=0||nights>366)return null;
+ const pair=String(t.countryId)==='78'?yenPair(e.yenPairs):null;
+ const exact=String(t.countryId)==='78'&&e.localTaxDisclosure==='excluded';
+ const fixed=e.localTaxJpy;
+ if(exact&&['explicit_stay_jpy','explicit_nightly_jpy'].includes(e.localTaxBasis)&&Number.isSafeInteger(fixed)&&fixed>0&&fixed<=1e7)
+  return applyYenPair({mode:'stated',nights,minJpy:fixed,maxJpy:fixed},pair);
+ const dates=Array.from({length:nights},(_,i)=>new Date(Date.parse(t.checkIn)+i*86400000).toISOString().slice(0,10));
+ const schedule=dates.map(d=>jpSchedule(t,d));
+ if(schedule.some(s=>!s))return null;
+ const bases=e.taxableNightlyJpy;
+ if(exact&&Array.isArray(bases)&&bases.length===nights&&bases.every(n=>Number.isSafeInteger(n)&&n>0&&n<=1e8)){
+  const taxes=bases.map((n,i)=>schedule[i].percent?(n<13000?0:Math.floor(n/100)*3):
+   schedule[i].bands.filter(row=>n>=row[0]).at(-1)[1]);
+  const sum=taxes.reduce((a,b)=>a+b,0);
+  return applyYenPair({mode:'tariff',nights,minJpy:sum,maxJpy:sum,bases,taxes},pair);
+ }
+ if(schedule.some(s=>s.percent))return null;
+ const bands=schedule[0].bands;
+ return applyYenPair({mode:'range',nights,minJpy:0,maxJpy:nights*bands.at(-1)[1],daily:bands.map(v=>v[1]),excluded:exact},pair);
+}
+function taxDescription(charge){
+ if(!charge)return '';
+ const {mode,nights,maxJpy,reserveCny}=charge;
+ const note=mode==='stated'?'到店另付住宿税 '+maxJpy+' 日元':
+  mode==='tariff'?'逐晚住宿税 '+charge.taxes.join(' + ')+' ＝ '+maxJpy+' 日元':
+  (charge.excluded?'住宿税另计':'是否另收住宿税待核')+'，缺少日元计税房价，每人 '+nights+' 晚为 0 至 '+maxJpy+' 日元';
+ return note+(reserveCny?'，'+(mode==='range'?'按上限预留':'折合约')+' ¥'+reserveCny.toFixed(2)+
+  '（携程本次页面 '+charge.fx.yen+' 日元约 ¥'+charge.fx.cny.toFixed(2)+'）':maxJpy?'，未折算为人民币':'');
+}
+function domesticPayable(t,e){
+ if(t.international||!t.url||e.taxSource!=='unknown'||e.extraFees!==false||e.localTaxDisclosure!=='unknown'||
+   e.localTaxBasis!=='unknown'||e.localTaxJpy!=null||e.localTaxCny!=null||e.totalReconciled!==true||
+   e.prepaid!==true||e.invoiceOffered!==true||e.sitePay!==false||e.domesticPayable!==true)return false;
+ const url=new URL(t.url);
+ return url.origin==='https://hotels.ctrip.com'&&url.searchParams.getAll('countryId').join()==='1'&&url.searchParams.get('cityId')===String(t.cityId);
+}
+const domesticNote='国内整段公示应付已对账，可开票，页面未单列税费';
+function localTaxNote(t,e){
+ if(domesticPayable(t,e))return domesticNote;
+ if(e.localTaxPending!==true||!t.international)return '';
+ return taxDescription(lodgingTax(t,e))||(t.cityName==='东京'&&t.checkOut>'2027-04-01'?
+  '东京自 2027-04-01 起每人每晚计税房价达到 13000 日元才按 3% 计税，缺少税基，未计入预算':
+  (e.localTaxDisclosure==='excluded'?'住宿税另计':'住宿税待核')+'，未计入');
 }
 function verifiedFare(q){
  const e=q.provenance?.evidence,offer=e?.expandedOffer;
@@ -123,7 +185,7 @@ function normalize(q,t,party){
 }
 // Store only public product identifiers and the observed amount for explicit manual review.
 const discountLabels=['新人首单价','门店首单','白银贵宾价','黄金贵宾价','铂金贵宾价','钻石贵宾价','黑钻贵宾价'];
-function hotelReviewCandidates(item,t,party){
+function hotelReviewCandidates(item,t,party,batch){
  if(t.type!=='hotel'||item.task.url!==t.url||!Array.isArray(item.observations))return [];
  const candidates=new Map();
  for(const q of item.observations){
@@ -136,7 +198,7 @@ function hotelReviewCandidates(item,t,party){
    if(!world.privateRoom(roomType))continue;
    const capturedAt=new Date(text(q.capturedAt,'采集时间',64)).toISOString();
    const accountDiscounts=discountLabels.filter(label=>Array.isArray(q.evidence.accountDiscounts)&&q.evidence.accountDiscounts.includes(label));
-   const row={...hotelGeo(q,t),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts};
+   const row={...hotelGeo(q,t),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts,sourceUrl:q.sourceUrl};
    // Older saved rows lack this evidence and remain available for manual review only.
    const taxPending=q.reviewReason==='已对账在线支付总额，但页面没有明确含税依据。';
    const discountPending=accountDiscounts.length>0 && q.reviewReason==='结算价含'+accountDiscounts.join('、')+'，请核对本人优惠资格和含税总额。';
@@ -145,6 +207,17 @@ function hotelReviewCandidates(item,t,party){
     row.referenceTax=e.taxIncluded===true&&!e.localTaxPending?'included':'unknown';
     row.localTaxPending=!!t.international&&e.localTaxPending;
     row.localTaxNote=localTaxNote(t,e);
+    if(domesticPayable(t,e))row.domesticPayable=true;
+    if(t.international&&String(t.countryId)==='78'&&party.adults===1&&party.rooms===1&&party.children===0){
+     const charge=lodgingTax(t,e);
+     const pair=yenPair(e.yenPairs);
+     if(pair)batch.pairs.push({pair,at:Date.parse(capturedAt)});
+     if(charge){
+      row.taxCharge=charge;
+      row.roomTaxIncluded=['checkout','offer'].includes(e.taxSource);
+      if(!e.yenPairs)batch.unconverted.push(row);
+     }
+    }
     if(e.localTaxBasis==='explicit_stay_cny'&&!e.localTaxPending&&e.localTaxDisclosure==='excluded'){
      row.localTaxCny=money(e.localTaxCny);
      row.onlinePayable=q.totalPrice;
@@ -193,10 +266,11 @@ function ingest(request,results,previous){
   }
  }
  const reviewCandidates=retry?(previous.hotelCheckoutCandidates||[]).filter(q=>ctripCandidate(q)&&!request.retryTasks.some(t=>sameStay(q,t))):[];
+ const batch={pairs:[],unconverted:[]};
  const ids=new Set([...flights,...hotelStays].map(q=>q.id));let nextId=ids.size+1;
  for(const item of results||[]){
   const t=item?.task&&expected.get(key(item.task));if(!t){issues.push('忽略不属于本次查询的记录');continue;}
-  reviewCandidates.push(...hotelReviewCandidates(item,t,party));
+  reviewCandidates.push(...hotelReviewCandidates(item,t,party,batch));
   const quotes=Array.isArray(item.quotes)?item.quotes:[];
   if(!quotes.length){issues.push(label(t)+'：'+(typeof item.message==='string'?item.message:'尚无完整报价'));continue;}
   for(const q of quotes){try{
@@ -206,6 +280,15 @@ function ingest(request,results,previous){
    do{normalized.id='collected-'+t.type+'-'+nextId++;}while(ids.has(normalized.id));
    ids.add(normalized.id);(t.type==='flight'?flights:hotelStays).push(normalized);
   }catch(e){issues.push(label(t)+'：'+e.message);}}
+ }
+ // Only other current, checked Japanese products in this same response can
+ // supply a conversion. Never borrow it from saved history or a prior retry.
+ for(const row of batch.unconverted){
+  const pairs=batch.pairs.filter(x=>Math.abs(x.at-Date.parse(row.capturedAt))<=900000).map(x=>x.pair);
+  const pair=yenPair(pairs.slice(0,8));
+  if(!pair)continue;
+  row.taxCharge=applyYenPair(row.taxCharge,pair);
+  row.localTaxNote=taxDescription(row.taxCharge);
  }
  const outstanding=missingTasks(request.tasks,{flights,hotelStays}),missing=outstanding.map(label);
  const previousNames=new Map((previous?.cities||[]).map(c=>[c.id,c.name]));
@@ -230,7 +313,11 @@ function reviewMessage(tasks,snapshot){
  return '已取得 '+snapshot.flights.length+' 条航班报价。'+missing.map(t=>t.cityName).join('、')+'共有 '+count+' 笔整段住宿结算价待核对。'+(missingReferenceTasks(tasks,snapshot).length?'请逐站核对或重新采集。':'可按参考价生成，也可逐站核实税费及优惠资格后使用完整含税价。');
 }
 function referenceRows(t,snapshot){
- return (snapshot.hotelCheckoutCandidates||[]).filter(q=>ctripCandidate(q)&&sameStay(q,t)&&['unknown','included'].includes(q.referenceTax)&&(!t.international||world.privateRoom(q.roomType)&&typeof q.localTaxPending==='boolean'));
+ const rows=(snapshot.hotelCheckoutCandidates||[]).filter(q=>ctripCandidate(q)&&sameStay(q,t)&&['unknown','included'].includes(q.referenceTax)&&(!t.international||world.privateRoom(q.roomType)&&typeof q.localTaxPending==='boolean'));
+ const eligible=rows.filter(q=>Array.isArray(q.accountDiscounts)&&!q.accountDiscounts.length);
+ const pool=eligible.length?eligible:rows;
+ const supported=pool.filter(q=>q.domesticPayable||q.referenceTax==='included'||(q.roomTaxIncluded&&q.taxCharge&&q.taxCharge.mode!=='range'));
+ return supported.length?supported:pool;
 }
 function missingReferenceTasks(tasks,snapshot){
  return missingTasks(tasks,snapshot).filter(t=>!referenceRows(t,snapshot).length);
@@ -241,7 +328,10 @@ function referenceStays(t,snapshot){
    const {hotel,name,roomType,checkIn,checkOut,totalPrice,city,capturedAt,accountDiscounts,referenceTax}=row;
    stays.push({...hotelGeo({...row,crs:'WGS84'},t),locationSource:row.locationSource,hotel,name,roomType,checkIn,checkOut,totalPrice,city,provenance:{provider:'携程',estimated:true,
     verification:'reconciled_checkout_estimate',priceUnit:'stay_total',tax:referenceTax,capturedAt,
-    ...(row.localTaxPending?{localTaxPending:true,localTaxNote:row.localTaxNote}:{}),accountDiscounts,sourceUrl:t.url,
+    ...(row.domesticPayable?{domesticPayable:true}:{}),
+    ...(row.taxCharge?{taxCharge:row.taxCharge,roomTaxIncluded:row.roomTaxIncluded}:{}),
+    ...(row.localTaxCny?{localTaxCny:row.localTaxCny,onlinePayable:row.onlinePayable}:{}),
+    ...(row.localTaxPending?{localTaxPending:true,localTaxNote:row.localTaxNote}:{}),accountDiscounts,sourceUrl:row.sourceUrl||t.url,
     basis:row.localTaxCny?'整段在线支付 ¥'+row.onlinePayable+' ＋ 到店住宿税 ¥'+row.localTaxCny:
      '单间整段在线支付金额，'+(row.localTaxNote||(referenceTax==='included'?'已含税，优惠资格待核对':'税费待核对'))}});
   }
@@ -267,7 +357,7 @@ function dateCoverage({tasks,dateOptions},snapshot,allowReference=true){
    flight&&!archivedQuote(q)&&['rail','highspeed','bus'].includes(q.mode)&&q.provenance?.userConfirmed===true&&
    q.from===t.from&&q.to===t.to&&datesMatch(t,q));
   const rows=offers.length||flight||!allowReference?offers:referenceStays(t,snapshot);
-  const cents=rows.reduce((min,q)=>Math.min(min,Math.round((flight?q.price+(q.outFare||0)+(q.inFare||0):q.totalPrice)*100)),Infinity);
+  const cents=rows.reduce((min,q)=>Math.min(min,Math.round((flight?q.price+(q.outFare||0)+(q.inFare||0):q.totalPrice+(q.provenance?.taxCharge?.reserveCny||0))*100)),Infinity);
   return {rows,cents,reference:!offers.length&&rows.length>0};
  });
  const selected=new Set(),options=[],days=new Map();

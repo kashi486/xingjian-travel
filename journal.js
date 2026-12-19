@@ -109,6 +109,7 @@
   const v=result.plans[selected].v;
   const pending=v.legs.some(leg=>leg.charges?.pending?.length)||v.stays.some(stay=>stay.cityFares?.unknown);
   const items=[['城际交通',v.air],['住宿',v.lodging],['当地花费',v.expectedLocalSpend],['另付交通与行李',v.extraCost,pending]];
+  if(v.lodgingTaxBudget)items.push(['住宿税预留',v.lodgingTaxBudget]);
   const bar=$('costBar'),list=$('costItems');
   bar.replaceChildren();list.replaceChildren();
   for(const [label,amount,partial] of items){

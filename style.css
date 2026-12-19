@@ -730,6 +730,9 @@ body:has(#routeHistory[open]){overflow:hidden}
 #costBar i:nth-child(2),#costItems>div:nth-child(2) dt::before{background:#6cb5af}
 #costBar i:nth-child(3),#costItems>div:nth-child(3) dt::before{background:#efba54}
 #costBar i:nth-child(4),#costItems>div:nth-child(4) dt::before{background:#cf7664}
+#costBar i:nth-child(5),#costItems>div:nth-child(5) dt::before{background:#8977ad}
+.payable-summary{border-inline-start:3px solid #6cb5af;padding:8px 12px;margin:12px 0;line-height:1.7;font-variant-numeric:tabular-nums}
+.payable-summary small,.tax-disclosure{display:block;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
 #plans{gap:12px}
 #plans .plan{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;font-weight:450}
 #plans .plan>span{text-align:left}

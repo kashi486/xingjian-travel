@@ -66,6 +66,18 @@ const TravelGA=(()=>{
  }
  function rng(seed){let a=seed>>>0;return ()=>{a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
  const moneySum=(...values)=>values.reduce((sum,value)=>sum+Math.round(value*100),0)/100;
+ // Keep the CNY checkout ledger separate from any FX-based lodging-tax
+ // allowance. Use the latter in every budget comparison, once per stay.
+ function lodgingReserve(p){
+  if(p?.verification!=='reconciled_checkout_estimate'||p.provider!=='携程'||p.localTaxPending!==true)return 0;
+  const q=p.taxCharge;
+  if(q?.reserveCny==null)return 0;
+  if(!['stated','tariff','range'].includes(q.mode)||!Number.isSafeInteger(q.maxJpy)||q.maxJpy<=0||
+   !Number.isSafeInteger(q.fx?.yen)||q.fx.yen<=0||!Number.isFinite(q.fx.cny)||q.fx.cny<=0||
+   !Number.isFinite(q.reserveCny)||q.reserveCny<=0||Math.ceil(q.maxJpy*Math.round(q.fx.cny*100)/q.fx.yen)/100!==q.reserveCny)
+   throw Error('住宿税预留与携程折算依据不符，请重新查价');
+  return q.reserveCny;
+ }
  function legacyLocalSpend(snapshot,city){
   return moneySum(...(snapshot.activities||[]).filter(row=>row.city===city).map(row=>row.price));
  }
@@ -91,8 +103,8 @@ const TravelGA=(()=>{
    return {id,name,roomType:roomType??null,price:moneySum(...entries.map(h=>h.price)),lat,lon};
   }).filter(Boolean);
   const stays=(s.hotelStays||[]).filter(h=>h.city===target&&h.checkIn===checkIn&&h.checkOut===checkOut)
-   .map(h=>({id:h.hotel,name:h.name,roomType:h.roomType??null,price:h.totalPrice,provenance:h.provenance,lat:h.lat,lon:h.lon}));
-  const options=nightly.concat(stays).sort((a,b)=>a.price-b.price);
+   .map(h=>({id:h.hotel,name:h.name,roomType:h.roomType??null,price:h.totalPrice,taxBudget:lodgingReserve(h.provenance),provenance:h.provenance,lat:h.lat,lon:h.lon}));
+  const options=nightly.concat(stays).sort((a,b)=>moneySum(a.price,a.taxBudget||0)-moneySum(b.price,b.taxBudget||0));
   cache?.hotels.set(key,options);
   return options;
  }
@@ -139,7 +151,7 @@ const TravelGA=(()=>{
   if(transfers&&!cache)cache={flights:new Map(),hotels:new Map()};
   let originHotel=null;
   let now=stamp(c.start,g.offset*24),current=c.home,cost=0,transport=0,playTotal=0;
-  const legs=[],stays=[],reasons=[];let lodging=0,air=0,extraCost=0,expectedLocalSpend=0,maxBudgetUtilization=0;
+  const legs=[],stays=[],reasons=[];let lodging=0,lodgingTaxBudget=0,air=0,extraCost=0,expectedLocalSpend=0,maxBudgetUtilization=0;
   const welcomeOffers=new Set();let party;
   function checkOffer(p){
    if(p?.party){
@@ -250,16 +262,18 @@ const TravelGA=(()=>{
    originHotel=hotel;
    const local=rule.expectedLocalSpend===undefined?legacyLocalSpend(s,target):rule.expectedLocalSpend;
    checkOffer(hotel.provenance);
-   const stationCost=moneySum(f.price,hotel.price,local,charges.total);
+   const taxBudget=hotel.taxBudget||0;
+   const stationCost=moneySum(f.price,hotel.price,taxBudget,local,charges.total);
+   lodgingTaxBudget=moneySum(lodgingTaxBudget,taxBudget);
    const budgetUtilization=rule.budget===undefined?null:stationCost/rule.budget;
    lodging=moneySum(lodging,hotel.price);
    expectedLocalSpend=moneySum(expectedLocalSpend,local);
-   cost=moneySum(cost,hotel.price,local);
+   cost=moneySum(cost,hotel.price,taxBudget,local);
    if(budgetUtilization!==null){
     maxBudgetUtilization=Math.max(maxBudgetUtilization,budgetUtilization);
     if(stationCost>rule.budget)reasons.push(`${lookup[target].name}：本站预计 ¥${stationCost}，超过本站预算上限 ¥${rule.budget}`);
    }
-   stays.push({optionCount:options.length,stationCost,inboundAirfare:f.price,expectedLocalSpend:local,budget:rule.budget??null,budgetUtilization,
+   stays.push({optionCount:options.length,taxBudget,stationCost,inboundAirfare:f.price,expectedLocalSpend:local,budget:rule.budget??null,budgetUtilization,
     city:target,name:lookup[target].name,nights,arrival:reach,ready,hotel:hotel.name,roomType:hotel.roomType??null,
     hotelProvenance:hotel.provenance??null,hotelPrice:hotel.price,hotelId:hotel.id??null,hotelLat:Number.isFinite(hotel.lat)?hotel.lat:null,hotelLon:Number.isFinite(hotel.lon)?hotel.lon:null,minPlay:rule.play});
    current=target;now=ready;
@@ -285,7 +299,7 @@ const TravelGA=(()=>{
   }
   if(now>stamp(c.end,24))reasons.push('超出假期最晚返回时间');
   if(cost>c.budget)reasons.push('超过总预算');
-  return {feasible:!reasons.length,reasons,violation:reasons.length,cost,extraCost,transport,playTotal,air,lodging,expectedLocalSpend,maxBudgetUtilization,legs,stays,returnTime:clock(now)};
+  return {feasible:!reasons.length,reasons,violation:reasons.length,cost,extraCost,transport,playTotal,air,lodging,lodgingTaxBudget,expectedLocalSpend,maxBudgetUtilization,legs,stays,returnTime:clock(now)};
  }
  const objectives=['cost','transport','maxBudgetUtilization'];
  const dominates=(a,b)=>a.feasible!==b.feasible?a.feasible:!a.feasible?a.violation<b.violation:

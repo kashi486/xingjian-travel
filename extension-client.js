@@ -6,7 +6,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <p id="flexSummary" role="status"></p>
  <div id="flexPrices"></div>
 </div>
-<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.18.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.18.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.19.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.19.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
 <div id="extPlan" aria-live="polite"></div>
 <div class="actions"><button id="extQuery" class="primary">查询携程报价</button><button id="extResume" disabled>登录或验证后继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div>
 <div id="extReadback" aria-live="polite"></div>
@@ -16,7 +16,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
 <p>弹性日期按各站允许的推迟天数和假期余量计算。调整住宿晚数时保留跨日航班的当地日期差，后续入住日仍须在各站范围内。每批最多查询 24 项，有完整报价的日期可先参与计算。</p>
 <p>扩展初筛航班，生成时再按实际接驳核对时间。自动查价只覆盖部分直飞航班和住宿，页面结果以核验成功的候选为准。</p>
 <p>国内核对成人票、已选服务、机建和燃油税，境外核对展开后的单人直飞经济舱含税价。扩展读取酒店位置、逐晚房费、优惠和整段总额。境外只选独立客房，排除床位、胶囊房和限定人群房型。</p>
-<p>自动计算优先使用含税总价。酒店只有整段结算参考价时，按已核对的在线支付额估算。缺项不以示例价补齐。当地花费按各站填写的金额计算。</p>
+<p>自动查询优先采用明确含税、无需额外资格的房价。国内酒店核对整段公示应付。东京、大阪另收住宿税时会单列实额或范围，预算预留与酒店报价分开显示。</p>
 <p>请在预订前核对库存、成交价、行李、优惠资格及到店另付的税费。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录与来源</a></p></details>`;
 document.querySelector('.results .notice').after(extPanel);
 let extObservations=[],extBusy=false,autoQuoteGate=null;const extPending=new Map();
@@ -40,7 +40,7 @@ function announceQuoteState(state){
  const message=$('extStatus').textContent;
  window.dispatchEvent(new CustomEvent('travel-query-state',{detail:{state,message}}));
 }
-function showReadback(results){
+function showReadback(results,checkedStays=[]){
  const priority=q=>Number(!!(q.evidence?.totalReconciled||q.evidence?.expandedOffer));
  const records=results.flatMap(r=>r.observations||[]).sort((a,b)=>priority(b)-priority(a));
  const labels={expanded_tax_included:'直飞经济舱展开含税价（行李另核）',listed_fare_from:'航班起价',listed_room_from:'酒店起价',nightly_average:'每晚均价',displayed_unspecified:'口径未明确',explicit_total:'页面总价（仍需核对）',checkout_payable:'整段在线支付金额',checkout_total:'单人机票含税总额'};
@@ -50,8 +50,13 @@ function showReadback(results){
   const e=q.evidence,fees=e?.fees;
   let details=fees?`票价 ¥${fees.adult} ＋ 服务包 ¥${fees.services.reduce((s,x)=>s+x.price,0)} ＋ 机建 ¥${fees.airport} ＋ 燃油税 ¥${fees.fuel}`:'';
   if(q.priceBasis==='checkout_payable'&&e?.totalReconciled){
-   const tax=TravelQuoteIngest.localTaxNote(scopes.get(q)||{},e);
-   details=[tax||(!e.taxIncluded?'税费待核对':e.localTaxCny?'到店住宿税 ¥'+e.localTaxCny+'，合计 ¥'+((Math.round(e.onlinePayable*100)+Math.round(e.localTaxCny*100))/100):'已含税费'),
+   const checked=checkedStays.find(s=>s.city===q.city&&s.hotel===q.hotel&&s.roomType===q.roomType&&
+    s.checkIn===q.checkIn&&s.checkOut===q.checkOut&&s.capturedAt===q.capturedAt&&s.totalPrice===q.totalPrice);
+   const tax=checked?.taxCharge?checked.localTaxNote:TravelQuoteIngest.localTaxNote(scopes.get(q)||{},e);
+   const breakdown=Array.isArray(e.nightly)&&Array.isArray(e.adjustments)?
+    '逐晚 '+e.nightly.map(n=>n.date+' ¥'+n.price).join('、')+
+     (e.adjustments.length?'，调整 '+e.adjustments.map(n=>(n<0?'−':'+')+'¥'+Math.abs(n)).join(' '):''):'';
+   details=[breakdown,tax&&e.localTaxPending&&scopes.get(q)?.international&&['offer','checkout'].includes(e.taxSource)?'房费已含一般税费':'',tax||(!e.taxIncluded?'税费待核对':e.localTaxCny?'到店住宿税 ¥'+e.localTaxCny+'，合计 ¥'+((Math.round(e.onlinePayable*100)+Math.round(e.localTaxCny*100))/100):'已含税费'),
     e.accountDiscounts?.length?'优惠资格待核对：'+e.accountDiscounts.join('、'):'',e.extraFees?'另有收费待核对':''].filter(Boolean).join(' · ');
   }
   return `<div class="query-task">${esc(q.type==='flight'?[q.airline,q.number].filter(Boolean).join(' '):q.name||'酒店')}<br>${esc(q.roomType||'')} ${esc(q.departureDate||q.departure?.slice(0,10)||q.checkIn||'')} ${esc(q.departureTime||'')}<br>${esc(labels[q.priceBasis]||'口径未明确')}：¥${esc(q.displayedPrice??'未识别')}${details?'<br>'+esc(details):''}</div>`;
@@ -78,7 +83,7 @@ function showFlex(plan,coverage){
  summary.textContent=plan.dateOptions.length+' 种日期组合 · 合并为 '+n+' 项查询 · '+Math.ceil(n/batchLimit)+' 批。'+(coverage?'已齐 '+coverage.options.length+' 种，缺 '+coverage.missing+' 项报价。':'相同航班日期和住宿区间只查一次。');
  if(!coverage)return;
  const info=document.createElement('p');
- info.textContent='按出发日列出各段最低报价之和，含住宿。未筛时刻衔接、优惠资格及预算，实际方案见生成结果。';
+ info.textContent='按出发日列出各段最低预算之和，含住宿及可折算的住宿税预留。未筛时刻衔接、优惠资格和预算上限，实际方案见生成结果。';
  box.append(info);
  for(const d of coverage.days){
   const row=document.createElement('div');
@@ -304,6 +309,7 @@ async function extResult(r,context=autoQuoteGate){
  }
  if(r.status!=='completed')return endQuoteQuery(context,'failed','本次查询未完成。'+(r.message||'没有导入新报价。'));
  const report=TravelQuoteIngest.ingest(context,r.results,snapshot);TravelGA.validate(report.snapshot);
+ if(report.snapshot.hotelCheckoutCandidates?.length)showReadback(extObservations,report.snapshot.hotelCheckoutCandidates);
  const saved=snapshot.automatic&&snapshot.automaticSignature===context.signature;
  if(saved&&!report.ready){
   // A refresh with no usable route must not replace a usable saved one.
@@ -324,8 +330,10 @@ async function extResult(r,context=autoQuoteGate){
  homeRegion();rules();invalidate();quoteOptions();manualBadge();$('run').disabled=false;
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
  window.dispatchEvent(new Event('travel-quote-updated'));
- const counts=(context.interrupted||'')+(report.counts.flights||report.counts.hotels?
-  `当前共有 ${report.counts.flights} 条航班、${report.counts.hotels} 条整段住宿报价。`:'未取得完整含税报价。');
+ const bills=(snapshot.hotelCheckoutCandidates||[]).filter(TravelQuoteIngest.ctripCandidate).length;
+ const counts=(context.interrupted||'')+(report.counts.flights||report.counts.hotels||bills?
+  `已取得 ${report.counts.flights} 条航班、${report.counts.hotels} 条已核税整段住宿报价。`+
+  (bills?`另有 ${bills} 条整段住宿账单已对账，税费或优惠资格待核实。`:''):'未取得完整含税报价。');
  if($('priceSource').value==='auto'&&($('includeFlex').checked||context.tasks.some(trainCovers))){
   const plan=extPlan(),coverage=itineraryCoverage(plan,snapshot);
   showFlex(plan,coverage);
@@ -337,8 +345,16 @@ async function extResult(r,context=autoQuoteGate){
    return;
   }
  }
- if(!report.ready){const message=counts+' 缺少 '+report.missing.length+' 项报价：'+report.missing.join('；')+'。等待补齐，不使用示例价。'+(report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');$('extStatus').textContent=message+saveWarning;const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);$('status').className=review?'':'error';$('status').textContent=review||message;
-  if($('priceSource').value==='auto' && !TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).length){
+ if(!report.ready){
+  const auto=$('priceSource').value==='auto';
+  const pending=auto?TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).filter(t=>!trainCovers(t)):null;
+  const missing=auto?TravelQuoteIngest.missingFromSnapshot(pending,snapshot):report.missing;
+  const message=counts+(missing.length?(auto?' 自动排程尚缺 ':' 还缺 ')+missing.length+' 项报价：'+missing.join('；')+'。等待补齐，不使用示例价。':'')+
+   (report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');
+  $('extStatus').textContent=message+saveWarning;
+  const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);
+  $('status').className=review?'':'error';$('status').textContent=review||message;
+  if(auto&&!pending.length){
    $('extStatus').textContent=review+' 正在按参考价计算。'+saveWarning;
    await $('run').onclick();
    if(!result?.plans?.length)$('extStatus').textContent='已尝试按酒店结算参考价计算。'+$('status').textContent+saveWarning;
@@ -350,7 +366,7 @@ window.addEventListener('travel-plan-selected',()=>{
  const pricing=result?.pricing;
  if(!pricing?.checkoutReference)return;
  const preview=pricing.hotelStays.filter(h=>h.provenance?.verification==='reconciled_checkout_estimate').length;
- $('extStatus').textContent=(result.config.positionNotice||'')+(pricing.internationalFare?'机票按含税套餐价，住宿税可能到店另付。':'')+'本次 GA 使用 '+pricing.flights.length+' 条航班、'+pricing.hotelStays.length+' 条整段住宿，其中 '+preview+' 条住宿按整段结算参考价计算。税费、优惠资格及库存以预订时为准。';
+ $('extStatus').textContent=(result.config.positionNotice||'')+'本次使用 '+pricing.flights.length+' 条航班、'+pricing.hotelStays.length+' 条整段住宿，其中 '+preview+' 条采用结算参考价。'+quoteStatus(pricing);
 });
 async function runCollectedQuotes(counts,saveWarning=''){
  const choice=$('priceSource').value;
@@ -403,7 +419,7 @@ $('extQuery').onclick=async()=>{
   syncQueryButtons();$('status').className='';$('extStatus').textContent='正在检测扩展…';
   const ping=await extCall('PING',undefined,context);
   if(context!==autoQuoteGate || context.state==='cancelled')return;
-  if(ping.status!=='connected'||!['compatible','newer','updateAvailable'].includes(ExtensionCompatibility.state(ping.version,{minimum:'0.18.0',latest:'0.18.0'})))throw Error(ping.message||'请先安装 0.18.0 或更新版本，重新加载扩展并刷新网页。');
+  if(ping.status!=='connected'||!['compatible','newer','updateAvailable'].includes(ExtensionCompatibility.state(ping.version,{minimum:'0.19.0',latest:'0.19.0'})))throw Error(ping.message||'请先安装 0.19.0 或更新版本，重新加载扩展并刷新网页。');
   const constraints=config();
   if(tasks.some(t=>t.international)&&!ping.internationalFares)throw Error('请更新并重新加载机酒扩展，然后刷新网页。');
   const instant=Date.now();
@@ -476,7 +492,7 @@ const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.18.0',latest:'0.18.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.19.0',latest:'0.19.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);
