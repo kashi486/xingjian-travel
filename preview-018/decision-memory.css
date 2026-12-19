@@ -1,0 +1,25 @@
+#decisionControls{margin:0 0 16px}
+#decisionControls .decision-config{display:grid;gap:12px;margin:14px 0 4px}
+#decisionControls .decision-config label:has([type=checkbox]){display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600}
+#decisionControls input[type=checkbox]{margin:0;flex-shrink:0}
+#decisionControls .decision-config p{margin:0}
+#decisionControls .decision-config div,#decisionSummary>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#decisionControls .decision-config button{padding:6px 12px}
+#decisionControls .decision-config div:first-of-type{border-bottom:1px solid var(--line);padding-bottom:14px}
+#decisionSummary{background:#f1f7fa;border-radius:var(--radius-sm);padding:14px 16px;margin:0 0 14px;overflow-wrap:anywhere}
+#decisionSummary p{margin:6px 0 0}
+#decisionSummary p:empty,#decisionNotice:empty{display:none}
+#decisionPick{color:var(--brand-dark);border-color:#abc9d9}
+#decisionPick[aria-pressed=true]{background:var(--brand);color:#fff}
+#decisionPrice{color:var(--muted)}
+#decisionFeedback{color:var(--brand-dark)}
+#decisionEnable{padding:7px 12px;margin-top:10px}
+#decisionControls[open]{padding:0 0 14px;background:white;border:1px solid var(--line);border-radius:14px}
+#decisionControls .decision-config{padding:0 16px}
+#decisionControls input[type=checkbox]{width:19px;height:19px;accent-color:var(--brand)}
+#decisionPick{min-height:44px}
+#decisionTitle{font-size:19px}
+#decisionSummary{padding:18px;margin-bottom:18px}
+#decisionSummary p{line-height:1.65}
+#decisionCompare{color:var(--ink)}
+#decisionPrice:not(:empty){border-top:1px dashed #c7dce6;margin-top:12px;padding-top:12px}
