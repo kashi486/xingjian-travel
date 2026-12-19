@@ -3,7 +3,7 @@
 const quoteKey='xingjian.manual-quotes.v1';
 const quotePanel=document.createElement('section');quotePanel.className='card quote-panel';
 quotePanel.innerHTML=`<p>首次保存将移除示例价。报价仅用于所填日期，由本浏览器保存，不自动上传。</p>
-<div class="form two"><label>报价类型<select id="qType"><option value="flight">机票</option><option value="hotel">酒店整段住宿</option></select></label><label>来源<select id="qProvider"><option>携程</option><option>去哪儿</option><option>Booking.com</option><option>Agoda</option><option>航旅纵横</option><option>其他人工查询来源</option></select></label><label>采集时间<input id="qTime" type="datetime-local"></label><label>来源链接（可选）<input id="qUrl" type="url" placeholder="https://…"></label></div>
+<div class="form two"><label>报价类型<select id="qType"><option value="flight">机票</option><option value="hotel">酒店整段住宿</option></select></label><label>来源<select id="qProvider"><option>携程</option><option>航旅纵横</option><option>其他人工查询来源</option></select></label><label>采集时间<input id="qTime" type="datetime-local"></label><label>来源链接（可选）<input id="qUrl" type="url" placeholder="https://…"></label></div>
 <div id="qFlight" class="form two"><label>出发城市<select id="qFrom"></select></label><label>到达城市<select id="qTo"></select></label><label>起飞时间（出发地）<input id="qDeparture" type="datetime-local"></label><label>到达时间（目的地）<input id="qArrival" type="datetime-local"></label><label>航班号<input id="qNumber" maxlength="300" placeholder="中转时填各段航班号"></label><label>航空公司<input id="qAirline" maxlength="300" placeholder="按报价页填写"></label><label>中转次数<input id="qConnections" type="number" min="0" max="2" value="0"></label>
 <label>额外行李费 / 元<input id="qBagFare" type="number" min="0" step="0.01" placeholder="选填"></label>
 <label>前往机场接驳费 / 元<input id="qOutFare" type="number" min="0" step="0.01" placeholder="选填"></label>
@@ -19,18 +19,16 @@ const qNow=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOSt
 function currentCities(){collect();return TravelWorld.markCities([{id:$('home').value,name:$('homeName').value.trim(),x:12,y:60},...stations.map((st,i)=>({id:st.id,name:st.name.trim(),x:35+i*5,y:20+i*10}))]);}
 function quoteOptions(){const cities=currentCities();for(const id of ['qFrom','qTo','qCity']){const selected=$(id).value;const options=id==='qCity'?cities.slice(1):cities;$(id).innerHTML=options.map(c=>`<option value="${esc(c.id)}">${esc(c.name||'未填写城市')}</option>`).join('');if(options.some(c=>c.id===selected))$(id).value=selected;}}
 function syncManualCities(){const cities=currentCities();if(cities.some(c=>!c.name)||new Set(cities.map(c=>c.name)).size!==cities.length)throw Error('先填写互不重复的城市名称');
- for(const old of snapshot.cities){const updated=cities.find(c=>c.id===old.id);const used=snapshot.flights.some(f=>f.from===old.id||f.to===old.id)||(snapshot.hotelStays||[]).some(h=>h.city===old.id)||(snapshot.activities||[]).some(a=>a.city===old.id);if(used&&(!updated||updated.name!==old.name))throw Error('已录入报价的城市不能直接改名或移除；请先删除关联报价');}
+ const active=activeQuotes(snapshot);
+ for(const old of snapshot.cities){const updated=cities.find(c=>c.id===old.id);const used=active.flights.some(f=>f.from===old.id||f.to===old.id)||(active.hotelStays||[]).some(h=>h.city===old.id)||(active.activities||[]).some(a=>a.city===old.id);if(used&&(!updated||updated.name!==old.name))throw Error('已录入报价的城市不能直接改名或移除；请先删除关联报价');}
  snapshot.cities=TravelWorld.markCities([...snapshot.cities.filter(c=>!cities.some(n=>n.id===c.id)),...cities]);snapshot.timezone=TravelWorld.international(snapshot.cities)?'city-local':'Asia/Shanghai';}
 // Old backups can contain manual quotes outside the comparison ledger.
 // Preserve the original for backup and deletion, but do not price with it.
-function archivedQuote(row){
- const name=row?.provenance?.provider??row?.provider;
- return typeof name==='string'&&/^(?:飞猪(?:旅行)?|fliggy|flyai)$/i.test(name.trim());
-}
+function archivedQuote(row){return TravelQuoteIngest.archivedQuote(row);}
 function activeQuotes(data){
  if(!data||data.mode!=='imported')return data;
  let result=data;
- for(const field of ['flights','hotels','hotelStays','activities']){
+ for(const field of ['flights','hotels','hotelStays','activities','hotelCheckoutCandidates']){
   if(!Array.isArray(data[field])||!data[field].some(archivedQuote))continue;
   if(result===data)result={...data};
   result[field]=data[field].filter(row=>!archivedQuote(row));
@@ -121,7 +119,9 @@ $('qType').onchange=()=>{
 $('qSave').onclick=()=>{if(busy)return;try{
  quoteOptions();const type=$('qType').value,price=Number(need('qPrice'));if(!Number.isFinite(price)||price<0||Math.round(price*100)!==price*100&&Math.abs(price*100-Math.round(price*100))>1e-7)throw Error('总价必须是非负数，最多两位小数');if(!$('qConfirmed').checked)throw Error('请先核对日期、总价和报价口径');
  const captured=need('qTime');if(!Number.isFinite(Date.parse(captured)))throw Error('采集时间无效');const link=$('qUrl').value.trim();if(link&&!/^https?:\/\//.test(link))throw Error('来源链接需为HTTP或HTTPS');
- const id='manual-'+crypto.randomUUID(),basis=need('qBasis');const provenance={provider:$('qProvider').value,capturedAt:captured,sourceUrl:link,basis,party:manualParty(basis),currency:'CNY',tax:'included',rawText:$('qRaw').value,userConfirmed:true};let item;
+ const id='manual-'+crypto.randomUUID(),basis=need('qBasis');
+ TravelCompare.validateTerms(basis);
+ const provenance={provider:$('qProvider').value,capturedAt:captured,sourceUrl:link,basis,party:manualParty(basis),currency:'CNY',tax:'included',rawText:$('qRaw').value,userConfirmed:true};let item;
  if(type==='flight'){const departure=need('qDeparture').replace('T',' '),arrival=need('qArrival').replace('T',' ');const names=Object.fromEntries(currentCities().map(c=>[c.id,c.name]));
  const wall=t=>Date.parse(t.replace(' ','T')+'Z');
  if(!(TravelWorld.flightMinutes(names[$('qFrom').value],names[$('qTo').value],wall(departure),wall(arrival))>0))throw Error('到达时间必须晚于起飞时间，请核对两地时区。');item={id,from:$('qFrom').value,to:$('qTo').value,departure,arrival,price,connections:Number($('qConnections').value),number:need('qNumber'),airline:need('qAirline'),provenance};}

@@ -206,12 +206,12 @@ function priceAvailability(context) {
 function reportPrices(context,state,source='',pricing=null,message='') {
   const panel=document.getElementById('quoteAudit'),summary=document.getElementById('gaSourceStatus');
   if (!panel || !summary) return;
-  const sourceNames={compare:'多平台比价',checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
+  const sourceNames={compare:'携程核价',checkout:'酒店结算参考价',estimate:'截图估算',automatic:'自动报价',snapshot:pricing?.mode==='demo'?'合成演示数据':'导入快照（含人工录入）'};
   const sent=state==='submitted', used=sent && source==='estimate';
   if (sent) {
     const badge=$('modeBadge'),description=$('source');
     badge.dataset.previous=badge.textContent;description.dataset.previous=description.textContent;
-    badge.dataset.runLabel=pricing.comparison&&pricing.estimated?'多平台比价 · 含未核参考价':
+    badge.dataset.runLabel=pricing.comparison&&pricing.estimated?'携程核价 · 含未核参考价':
       pricing.internationalFare?'境外机酒参考价':used?'截图起价估算':sourceNames[source];
     badge.textContent=badge.dataset.runLabel;
     description.textContent='本次费用依据：'+pricing.source+' ｜采集时间：'+pricing.capturedAt+

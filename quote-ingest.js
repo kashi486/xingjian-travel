@@ -103,7 +103,18 @@ function hotelReviewCandidates(item,t,party){
  return [...candidates.values()];
 }
 function sameStay(q,t){return t.type==='hotel'&&q.city===t.city&&q.checkIn===t.checkIn&&q.checkOut===t.checkOut;}
+// Historical imports can carry display names or provider IDs. Never treat a
+// retired source as a current quote, even when restoring a partially filled trip.
+function archivedQuote(row){
+ const retired=/^(?:飞猪(?:旅行)?|fliggy|flyai|去哪[儿兒]?(?:网|網|旅行)?|(?:qunar|booking|agoda)(?:\.com)?|缤客|繽客|安可达|安可達)$/i;
+ return [row?.provider,row?.provenance?.provider].some(p=>typeof p==='string'&&retired.test(p.trim()));
+}
+function ctripCandidate(q){
+ // Earlier releases emitted checkout observations without a provider field.
+ return q && [q.provider,q.provenance?.provider].every(p=>p==null||p==='携程'||p==='ctrip');
+}
 function matchesTask(q,t){
+ if(archivedQuote(q))return false;
  if(q.provenance?.userConfirmed!==true && q.provenance?.verification!=='structural_fields_only')return false;
  if(t.type==='flight')return q.from===t.from && q.to===t.to && datesMatch(t,q) && q.number && q.airline;
  return q.city===t.city && q.checkIn===t.checkIn && q.checkOut===t.checkOut && q.name;
@@ -124,7 +135,7 @@ function ingest(request,results,previous){
    bases[q.provenance.evidence?.internationalFare?'internationalFlight':type]=q.provenance.basis;
   }
  }
- const reviewCandidates=retry?(previous.hotelCheckoutCandidates||[]).filter(q=>!request.retryTasks.some(t=>sameStay(q,t))):[];
+ const reviewCandidates=retry?(previous.hotelCheckoutCandidates||[]).filter(q=>ctripCandidate(q)&&!request.retryTasks.some(t=>sameStay(q,t))):[];
  const ids=new Set([...flights,...hotelStays].map(q=>q.id));let nextId=ids.size+1;
  for(const item of results||[]){
   const t=item?.task&&expected.get(key(item.task));if(!t){issues.push('忽略不属于本次查询的记录');continue;}
@@ -156,13 +167,13 @@ function missingFromSnapshot(tasks,snapshot){
  return missingTasks(tasks,snapshot).map(label);
 }
 function reviewMessage(tasks,snapshot){
- const missing=missingTasks(tasks,snapshot),rows=snapshot.hotelCheckoutCandidates||[];
+ const missing=missingTasks(tasks,snapshot),rows=(snapshot.hotelCheckoutCandidates||[]).filter(ctripCandidate);
  if(!missing.length||!missing.every(t=>t.type==='hotel'&&rows.some(q=>sameStay(q,t))))return '';
  const count=rows.filter(q=>missing.some(t=>sameStay(q,t))).length;
  return '已取得 '+snapshot.flights.length+' 条航班报价。'+missing.map(t=>t.cityName).join('、')+'共有 '+count+' 笔整段住宿结算价待核对。'+(missingReferenceTasks(tasks,snapshot).length?'请逐站核对或重新采集。':'可按参考价生成，也可逐站核实税费及优惠资格后使用完整含税价。');
 }
 function referenceRows(t,snapshot){
- return (snapshot.hotelCheckoutCandidates||[]).filter(q=>sameStay(q,t)&&['unknown','included'].includes(q.referenceTax)&&(!t.international||world.privateRoom(q.roomType)&&q.localTaxPending===true));
+ return (snapshot.hotelCheckoutCandidates||[]).filter(q=>ctripCandidate(q)&&sameStay(q,t)&&['unknown','included'].includes(q.referenceTax)&&(!t.international||world.privateRoom(q.roomType)&&q.localTaxPending===true));
 }
 function missingReferenceTasks(tasks,snapshot){
  return missingTasks(tasks,snapshot).filter(t=>!referenceRows(t,snapshot).length);
@@ -194,7 +205,7 @@ function dateCoverage({tasks,dateOptions},snapshot,allowReference=true){
  const byTask=tasks.map(t=>{
   const flight=t.type==='flight';
   const offers=(flight?snapshot.flights:snapshot.hotelStays||[]).filter(q=>matchesTask(q,t)||
-   flight&&['rail','highspeed','bus'].includes(q.mode)&&q.provenance?.userConfirmed===true&&
+   flight&&!archivedQuote(q)&&['rail','highspeed','bus'].includes(q.mode)&&q.provenance?.userConfirmed===true&&
    q.from===t.from&&q.to===t.to&&datesMatch(t,q));
   const rows=offers.length||flight||!allowReference?offers:referenceStays(t,snapshot);
   const cents=rows.reduce((min,q)=>Math.min(min,Math.round((flight?q.price+(q.outFare||0)+(q.inFare||0):q.totalPrice)*100)),Infinity);
@@ -234,5 +245,5 @@ function dateCoverage({tasks,dateOptions},snapshot,allowReference=true){
   estimated:checkoutReference||internationalFare,checkoutReference,internationalFare,source}:null;
  return {days:[...days.values()],options,pricing,missing:byTask.filter(r=>!r.rows.length).length};
 }
-const api={ingest,dateCoverage,referenceStays,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
+const api={archivedQuote,ctripCandidate,ingest,dateCoverage,referenceStays,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);

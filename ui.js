@@ -192,7 +192,8 @@
     head.textContent = TravelQuoteIngest.reviewMessage(tasks, snapshot) ? '选择要核对的住宿报价' : `还缺 ${tasks.length} 项报价。可以用扩展重试，也可以点下面的航班或酒店补录。`;
     const retry = document.createElement('button');
     retry.type = 'button';
-    const reference=byId('priceSource').value==='auto' && snapshot.hotelCheckoutCandidates?.length>0;
+    const candidates=(snapshot.hotelCheckoutCandidates||[]).filter(TravelQuoteIngest.ctripCandidate);
+    const reference=byId('priceSource').value==='auto' && candidates.length>0;
     const toRetry=reference?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):tasks;
     retry.textContent = reference?`重试缺少的 ${toRetry.length} 项参考报价`:`重试缺少的 ${tasks.length} 项报价`;
     retry.hidden=!toRetry.length;
@@ -204,7 +205,7 @@
       b.type = 'button'; b.textContent = '补录 · ' + taskName(t);
       b.addEventListener('click', () => fillMissing(t));
       missingBox.append(b);
-      if (t.type === 'hotel') for (const row of snapshot.hotelCheckoutCandidates || []) {
+      if (t.type === 'hotel') for (const row of candidates) {
         if (row.city !== t.city || row.checkIn !== t.checkIn || row.checkOut !== t.checkOut) continue;
         const review = document.createElement('button');
         review.type = 'button'; review.textContent = `核对这笔结算价 · ${row.name} · ${row.roomType} · ¥${row.totalPrice}`;

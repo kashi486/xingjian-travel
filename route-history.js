@@ -24,7 +24,7 @@
   for(const id of flags)prefs[id]=defaults?$(id).defaultChecked:$(id).checked;
   for(const id of [...charges,...hoursKeys])prefs[id]=defaults?'':$(id).value;
   prefs.busClock=defaults?$('busClock').defaultValue:$('busClock').value;
-  prefs.providers=[...document.querySelectorAll('#pane-compare input[data-provider]')].filter(el=>defaults||el.checked).map(el=>el.dataset.provider);
+  prefs.providers=['ctrip'];
   prefs.compare=!defaults&&$('priceSource').value==='compare';
   return prefs;
  }
@@ -58,11 +58,8 @@
   }
   check(typeof input.busClock==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(input.busClock));
   prefs.busClock=input.busClock;
-  check(Array.isArray(input.providers));
-  prefs.providers=TravelCompare.providers.filter(p=>input.providers.includes(p));
-  // Restore an obsolete-only choice to the current defaults. An intentional
-  // empty selection, or any remaining supported choices, must survive.
-  if(input.providers.length&&!prefs.providers.length)prefs.providers=[...TravelCompare.providers];
+  // Older routes carry a selection of providers. Reuse the itinerary only.
+  prefs.providers=['ctrip'];
   prefs.compare=input.compare===true;
   const visits=Picker.checkHistoryVisits(raw.visits,stops);
   return {home,start,end,stops,prefs,visits,legacy:raw.legacy===true};
@@ -126,7 +123,7 @@
   const selectedProfile=[...$('decisionProfile').options].find(o=>o.value===opts.decisionProfile);
   if(selectedProfile)lines.push('排序侧重 · '+selectedProfile.textContent);
   if(opts.includeFlex)lines.push(opts.flexNights?'弹性日期 · 各站可增减一晚':'弹性日期 · 整程顺延');
-  if(opts.compare)lines.push('比价平台 · '+(opts.providers.map(id=>TravelCompare.names[id]).join('、')||'未选择'));
+  if(opts.compare)lines.push(opts.cmpRefs?'携程核价 · 允许参考价补缺':'携程核价 · 只用已核总价');
   for(const text of lines){const line=document.createElement('p');line.textContent=text;body.append(line)}
  }
  function browse(note=''){
@@ -151,7 +148,6 @@
  }
  function queryProblem(plan){
   if(selected.prefs.routeMode==='free')return '自由排序需要完整报价快照，请先填入行程。';
-  if(selected.prefs.compare&&!selected.prefs.providers.includes('ctrip'))return '你未选择携程，请填入行程后到多平台比价重新核价。';
   try{TravelQuery.build(plan);return ''}catch(e){return e.message}
  }
  function preview(){

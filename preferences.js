@@ -141,6 +141,7 @@ function listLocations(s){
  const rows=[...(s.hotels||[]),...(s.hotelStays||[]),...(s.hotelCheckoutCandidates||[])];
  const missing=new Map();
  if(s.mode==='imported')for(const h of rows){
+  if(globalThis.TravelQuoteIngest?.archivedQuote(h))continue;
   if(!hotelInCity(h,s))missing.set(locationKey(h,s),h);
  }
  const keys=[...missing.keys()];

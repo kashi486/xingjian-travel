@@ -5,7 +5,7 @@ const node=typeof module==='object'&&module.exports;
 const world=node?require('./international.js'):root.TravelWorld;
 const ingest=node?require('./quote-ingest.js'):root.TravelQuoteIngest;
 const airports=node?require('./airports.js'):root.TravelAirports;
-const names=Object.freeze({ctrip:'携程',qunar:'去哪儿',booking:'Booking.com',agoda:'Agoda'});
+const names=Object.freeze({ctrip:'携程'});
 const providers=Object.freeze(Object.keys(names));
 const key=t=>JSON.stringify(t.type==='flight'?['f',t.fromName,t.toName,t.date,t.arrivalDate||'',t.returnBy||'']:['h',t.cityName,t.checkIn,t.checkOut]);
 const label=t=>t.type==='flight'?t.fromName+' → '+t.toName+' · '+t.date:t.cityName+'酒店 · '+t.checkIn+' 至 '+t.checkOut;
@@ -30,14 +30,31 @@ function flightFields(t,d){
  if(!(minutes>0&&minutes<=24*60))throw Error('请按起降地当地时间核对直飞时长');
  return {from:t.from,to:t.to,number,airline:need(d.airline,'航空公司'),departure:d.departure,arrival:d.arrival,connections:0,price:d.price};
 }
+// The checkbox confirms a total. Explicitly conflicting conditions still disqualify it.
+function validateTerms(terms){
+ if(typeof terms!=='string')return;
+ const text=terms.normalize('NFKC').replace(/[:\s]+/g,' ').trim(),compact=text.replace(/ /g,'');
+ const unverified=/未核实|未核对|待确认|未确认|裸票价|税前价/.test(compact);
+ const tax=/(?:不|未)(?:包?含|计入?)(?:当地|城市|住宿|酒店)?(?:税|服务费)|另收税/.test(compact)||
+  /(?:税费?|服务费)(?:(?:需要?|须|要)?(?:到店)?另|待核|未知|不详|未明|未计入|(?:未|不)包?含(?:在|于|$|[,。.;、]))/.test(compact);
+ const taxEn=/\b(?:tax(?:es)?(?: (?:and|&) fees)?|vat|service fees?) (?:are |is )?(?:not incl(?:uded)?|excluded|extra|unknown|pending)\b/i.test(text)||
+  /\b(?:excl(?:uding|udes?)?\.?|not includ(?:e|ing)|plus|before) (?:local |city |all )?(?:tax(?:es)?|vat|service fees?)\b/i.test(text);
+ const nightly=/每(?:间)?[晚夜日](?:含税)?(?:起价|均价|平均价|单价|价|¥|\d+(?:\.\d+)?(?:元|$|[,。;、]))|(?:元|\d)\/(?:间)?[晚夜]/.test(compact)||
+  /\bnightly (?:average|rate|price)\b|(?:^|\b(?:price|rate|average) |\d )per night\b/i.test(text);
+ if(unverified||tax||taxEn||nightly)throw Error('请先核对全部必付费用，填写含税总价，不能使用每晚均价。');
+}
 function checked(t,d,now=Date.now()){
  const {provider,price,capturedAt}=d;
- if(!providers.includes(provider)||d.taskKey!==key(t))throw Error('平台或查询条件已变化，请重新核价');
+ if(!providers.includes(provider)||!ingest.ctripCandidate(d)||d.taskKey!==key(t))throw Error('携程报价来源或查询条件已变化，请重新核价');
  if(d.confirmed!==true||d.currency!=='CNY'||!amount(price))throw Error('请输入实际人民币含税总价并核对条件，不能使用起价或每晚均价');
  if(!fresh(capturedAt,now))throw Error('报价已过期或时间无效，请重新核价');
  const terms=need(d.terms,t.type==='flight'?'舱位、行李和退改条件':'早餐、税费和取消条件');
- if(/未含税|不含税|税费另|未计税|税费待核|每晚起价|未核实|未核对|裸票价|另收税|待确认|未确认|不含服务费/.test(terms))throw Error('请先核对并计入所有强制费用，再填写含税总价');
- const provenance={provider:names[provider],party:{adults:1,children:0,rooms:1},basis:terms,capturedAt,userConfirmed:true,inventoryVerified:false,verification:'user_checked_total',currency:'CNY',tax:'included',accountDiscounts:d.welcome===true?['新人首单价']:[]};
+ validateTerms(terms);
+ if(d.taxIncluded===false||d.tax==='unknown'||[d.priceBasis,d.priceUnit].some(unit=>['nightly_average','nightly','night','per_night'].includes(unit)))
+  throw Error('请核对含税总价和计价单位');
+ const party={adults:1,children:0,rooms:1};
+ if(d.party&&Object.keys(party).some(k=>d.party[k]!==party[k]))throw Error('携程核价只适用于一位成人、一间客房');
+ const provenance={provider:names[provider],party,basis:terms,capturedAt,userConfirmed:true,inventoryVerified:false,verification:'user_checked_total',currency:'CNY',tax:'included',accountDiscounts:d.welcome===true?['新人首单价']:[]};
  const id=need(d.id,'报价编号');
  if(t.type==='flight'){
   for(const key of ['originAirport','destinationAirport'])if(d[key]){
@@ -51,6 +68,7 @@ function checked(t,d,now=Date.now()){
   return {id,...flightFields(t,d),provenance};
  }
  const name=need(d.name,'酒店全名和分店'),roomType=need(d.roomType,'房型');
+ if(d.checkIn&&d.checkIn!==t.checkIn||d.checkOut&&d.checkOut!==t.checkOut)throw Error('住宿日期与行程不符');
  if(!world.privateRoom(roomType))throw Error('请选择一间独立客房，不能按床位计价');
  return {id,hotel:id,name,roomType,city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,totalPrice:price,provenance};
 }
@@ -72,14 +90,14 @@ function matrix({tasks,cities,signature,snapshot:s,entries,enabled=providers,ref
    const price=row.price??row.totalPrice,expired=!fresh(row.provenance.capturedAt,now);
    if(!amount(price)||!Number.isFinite(Date.parse(row.provenance.capturedAt))||Date.parse(row.provenance.capturedAt)>now+60000)return;
    const reference=!!row.provenance.estimated;
-   const use=!expired&&enabled.includes(provider)&&(!reference||preview||provider==='ctrip'&&references);
+   const use=!expired&&enabled.includes(provider)&&(!reference||preview||references);
    const offer={row,provider,price,manual,reference,expired,use},id=(reference?'reference:':'checked:')+identity(row);
    const old=seen.get(id);
    if(!old||Date.parse(old.row.provenance.capturedAt)<=Date.parse(row.provenance.capturedAt))seen.set(id,offer);
   }
   if(current){
    const rows=task.type==='flight'?s.flights:s.hotelStays;
-   for(const q of rows||[])if(match(task,q)&&q.provenance?.provider==='携程'&&
+   for(const q of rows||[])if(ingest.ctripCandidate(q)&&match(task,q)&&q.provenance?.provider===names.ctrip&&
       q.provenance.verification==='structural_fields_only')add(q,'ctrip');
    if(task.type==='hotel')for(const q of ingest.referenceStays(task,s))add(q,'ctrip');
   }
@@ -100,11 +118,12 @@ function coverage(ctx,rows=matrix(ctx)){
  const transit=node?require('./intermodal.js'):root.TravelIntermodal;
  const now=ctx.now??Date.now(),tickets=transit?(ctx.ground??transit.active()).filter(r=>{
   const at=r?.provenance?.capturedAt;
-  if(!fresh(at,now)||Date.parse(at)<(ctx.snapshot?.freshSearchSince||0))return false;
+  if(ingest.archivedQuote(r)||!fresh(at,now)||Date.parse(at)<(ctx.snapshot?.freshSearchSince||0))return false;
   try{return transit.validate(r,ctx.cities);}catch{return false;}
  }):[];
  const ground=rows.map(({task})=>tickets.filter(r=>transit.matches(task,r)));
- const usable=rows.map(({offers},i)=>offers.filter(o=>o.use&&(!o.reference||!ground[i].length)));
+ const usable=rows.map(({offers},i)=>offers.filter(o=>o.use&&o.provider==='ctrip'&&
+  ingest.ctripCandidate(o.row)&&o.row.provenance?.provider===names.ctrip&&(!o.reference||!ground[i].length)));
  const covered=usable.map((offers,i)=>ground[i].length>0||offers.length>0);
  const dates=ctx.dateOptions??(rows.length?[{taskIndexes:rows.map((_,i)=>i)}]:[]);
  const options=[],selected=new Set();
@@ -126,25 +145,25 @@ function coverage(ctx,rows=matrix(ctx)){
 function pricing(ctx){
  const rows=matrix(ctx),{options,total,missing,ground,usable,selected}=coverage(ctx,rows);
  if(!options.length){
-  const next=total>1?'没有完整日期组合。补齐以下行程所缺的报价即可计算：':'请核价或调整勾选的平台。';
-  throw Error('比价还缺少可用总价。'+next+(missing.map(label).join('、')||'请检查行程和日期。'));
+  const next=total>1?'没有完整日期组合。请补齐以下行程的报价。':'请补齐以下行程的报价。';
+  throw Error('携程核价还缺少可用总价。'+next+(missing.map(label).join('、')||'请检查行程和日期。'));
  }
  const flights=[],hotelStays=[],used=new Set();
  for(const i of selected){
   const {task}=rows[i];
   for(const o of usable[i]){
    (task.type==='flight'?flights:hotelStays).push(o.row);
-   used.add(names[o.provider]);
+   used.add('携程核价');
   }
   if(ground[i].length){flights.push(...ground[i]);used.add('已核对城际车票');}
  }
  const all=[...flights,...hotelStays],estimated=all.some(q=>q.provenance.estimated);
- return {schema:1,mode:'imported',comparison:true,automatic:true,estimated,source:'多平台比价 · '+[...used].join('、')+(estimated?'（含未核参考价）':'（含税总价）'),
+ return {schema:1,mode:'imported',comparison:true,automatic:true,estimated,source:[...used].join('、')+(estimated?'（含未核参考价）':'（含税总价）'),
   ...(ctx.dateOptions?{comparisonDates:options}:{}),
   capturedAt:all.map(q=>q.provenance.capturedAt).sort((a,b)=>Date.parse(a)-Date.parse(b)).at(-1),
   currency:'CNY',timezone:world.international(ctx.cities)?'city-local':'Asia/Shanghai',cities:ctx.cities,
   flights,hotelStays,hotels:[],activities:[]};
 }
-const api={providers,names,amount,key,label,checked,identity,matrix,coverage,pricing,fresh};
+const api={providers,names,amount,key,label,validateTerms,checked,identity,matrix,coverage,pricing,fresh};
 if(node)module.exports=api;else root.TravelCompare=api;
 })(globalThis);

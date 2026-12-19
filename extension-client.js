@@ -6,7 +6,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <p id="flexSummary" role="status"></p>
  <div id="flexPrices"></div>
 </div>
-<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.16.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.16.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.17.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.17.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
 <div id="extPlan" aria-live="polite"></div>
 <div class="actions"><button id="extQuery" class="primary">查询携程报价</button><button id="extResume" disabled>登录或验证后继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div>
 <div id="extReadback" aria-live="polite"></div>
@@ -87,7 +87,8 @@ function showFlex(plan,coverage){
 const trainCovers=t=>t.type==='flight'&&globalThis.TravelIntermodal?.covers(t);
 const pricedDates=new WeakMap();
 function itineraryCoverage(plan,data){
- const actual=globalThis.TravelIntermodal?.merge(data)||data;
+ const active=activeQuotes(data);
+ const actual=globalThis.TravelIntermodal?.merge(active)||active;
  // A single-date query can also use a confirmed train in place of a flight.
  const fixed=[{route:[],nights:{},taskIndexes:plan.tasks.map((_,i)=>i)}];
  return TravelQuoteIngest.dateCoverage({tasks:plan.tasks,dateOptions:plan.dateOptions||fixed},actual);
@@ -348,7 +349,7 @@ async function runCollectedQuotes(counts,saveWarning=''){
  if(choice==='snapshot'||choice==='compare'){
   $('status').className='';
   $('status').textContent=$('extStatus').textContent=counts+
-   (choice==='compare'?' 请在多平台比价中核对已选报价后生成行程。':' 已选择导入快照，使用携程报价请切换到自动选择。')+saveWarning;
+   (choice==='compare'?' 请在「携程核价」中查看各段报价并生成行程。':' 已选择导入快照，使用携程报价请切换到自动选择。')+saveWarning;
   return;
  }
  $('extStatus').textContent=counts+' 正在自动计算行程…'+saveWarning;
@@ -467,7 +468,7 @@ const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.16.0',latest:'0.16.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.17.0',latest:'0.17.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);
