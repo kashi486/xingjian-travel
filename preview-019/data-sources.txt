@@ -47,6 +47,7 @@ https://lbs.amap.com/api/webservice/guide/api-advanced/newpoisearch
 大阪府 https://www.pref.osaka.lg.jp/o070070/toshimiryoku/syukuhakuzei/index.html
 按每人每晚日元计税房价分档。东京旧税率只用于 2027-04-01 前的住宿，大阪现行税率自 2025-09-01 起适用。住宿税按结算页明示的整段或每人每晚税额单列。缺少税款及逐晚日元计税基数时列出法定范围。若同批携程公开页面存在可核对的日元与人民币对应值，按税额或范围上限逐站折算后向上取整至分，仅用于预算。无换算时保留日元。人民币房费、平台补贴、汇率均不用于倒推计税房价。
 东京都计税口径 https://www.tax.metro.tokyo.lg.jp/documents/d/tax/shuk-jigyousha-2-tebiki-r8#page=9
+东京新规按住宿日分段。自 2027-04-01 起，计税房价达到每人每晚 13000 日元时，将不足 100 日元的部分舍去后按 3% 计征。缺少日元税基时不套用旧上限。见第 28 至 29 问 https://www.tax.metro.tokyo.lg.jp/kazei/leisure/shuk/jigyousha/qa
 大阪府计税口径 https://www.pref.osaka.lg.jp/documents/448/syukuhakutebiki_19.pdf#page=6
 国内整段公示应付需核对在线付款、开票提示、逐晚明细、优惠，以及额外必付项目。仅有开票提示不能证明房型已含全部税费。明示含税或税款已在账单对账，才可用于严格含税判断。
 互联网平台价格行为规则第七条 https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/jjjzs/art/2025/art_eef66659c9624c5091bd3acd050b1710.html

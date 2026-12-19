@@ -348,23 +348,27 @@ function paymentSummary(v){
  const note=[];
  let amount=label+'合计 ¥'+total;
  if(local)note.push('已含到店另付 ¥'+local);
- if(overnightDisclosure(stays))note.push('国内房费按整段公示应付计入，页面未明示含税');
+ if(hasDomesticPayable(stays))note.push('国内房费按整段公示应付计入，页面未明示含税');
  if(yen.length){
   const min=yen.reduce((s,c)=>s+c.minJpy,0),max=yen.reduce((s,c)=>s+c.maxJpy,0);
   const range=min!==max;
-  amount+=' ＋ 到店住宿税 '+min+(range?' 至 '+max:'')+' 日元';
-  if(v.lodgingTaxBudget)note.push('住宿税预留 ¥'+v.lodgingTaxBudget.toFixed(2)+' 已计入预算，最终折算以支付时为准');
+  amount+=(yen.some(c=>c.mode==='range'&&!c.excluded)?' ＋ 可能另付住宿税 ':' ＋ 到店住宿税 ')+min+(range?' 至 '+max:'')+' 日元';
+  if(v.lodgingTaxBudget){
+   const combined=(Math.round(total*100)+Math.round(v.lodgingTaxBudget*100))/100;
+   note.push('住宿税预留 ¥'+v.lodgingTaxBudget.toFixed(2)+' 已计入预算，'+label+'含预留 ¥'+combined.toFixed(2)+'，最终折算以支付时为准');
+  }
   if(yen.some(c=>c.maxJpy&&!c.reserveCny))note.push('部分住宿税缺少换算依据，未纳入人民币预算');
-  if(range)note.push('缺少日元计税房价，预留上限并非实收税额');
+  if(range)note.push('缺少日元计税房价，税额范围仅供预算');
  }
  if(stays.some(p=>p?.accountDiscounts?.length))note.push('含待核对的优惠');
  return '<div class="payable-summary">'+esc(amount)+'<small>'+esc(note.join('。'))+'。</small></div>';
 }
-function overnightDisclosure(stays){return stays.some(p=>p?.domesticPayable);}
+function hasDomesticPayable(stays){return stays.some(p=>p?.domesticPayable);}
 function quoteStatus(pricing){
  const stays=pricing.hotelStays?.map(s=>s.provenance)||[];
- if(stays.some(p=>p?.taxCharge))return '已分列机酒报价和到店住宿税。预算按已知税款或当地税率上限预留，换算依据见行程。';
- if(overnightDisclosure(stays))return '国内酒店按整段公示应付计入，税费未单列。';
+ if(stays.some(p=>p?.taxCharge))return '机酒报价和住宿税已分列。'+(stays.some(p=>p?.taxCharge?.maxJpy&&!p.taxCharge.reserveCny)?
+  '缺少换算依据的税款只列日元，未计入人民币预算。':'预算按已知税款或当地税率上限预留，换算依据见行程。');
+ if(hasDomesticPayable(stays))return '国内酒店按整段公示应付计入，税费未单列。';
  return pricing.internationalFare?'机酒含参考价，住宿税、优惠资格及行李需核对。':'按携程酒店整段结算参考价计算，最终税费和优惠资格待核对。';
 }
 function choose(i){cancelAnimationFrame(animation);selected=i;const pricing=result.pricing||snapshot, estimate=pricing.estimated?'估算':'';if(estimate && !pricing.comparison && !pricing.checkoutReference && !pricing.internationalFare && $('modeBadge').textContent!=='截图起价估算'){$('modeBadge').dataset.previous=$('modeBadge').textContent;$('source').dataset.previous=$('source').textContent;$('modeBadge').textContent='截图起价估算';$('source').textContent='费用依据：携程航班展示起价、酒店每晚展示起价 × 晚数。库存和最终支付价待核对。';}const p=result.plans[i],v=p.v;$('cost').textContent=(v.lodgingTaxBudget?'预算':estimate)+'¥ '+v.cost.toLocaleString();$('transport').textContent=v.transport.toFixed(1)+' h';$('budgetPressure').textContent=percent(v.maxBudgetUtilization);$('commute').textContent=v.commuteKnown?spanText(v.commute*60):'未知';

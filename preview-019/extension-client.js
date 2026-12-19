@@ -40,7 +40,7 @@ function announceQuoteState(state){
  const message=$('extStatus').textContent;
  window.dispatchEvent(new CustomEvent('travel-query-state',{detail:{state,message}}));
 }
-function showReadback(results){
+function showReadback(results,checkedStays=[]){
  const priority=q=>Number(!!(q.evidence?.totalReconciled||q.evidence?.expandedOffer));
  const records=results.flatMap(r=>r.observations||[]).sort((a,b)=>priority(b)-priority(a));
  const labels={expanded_tax_included:'直飞经济舱展开含税价（行李另核）',listed_fare_from:'航班起价',listed_room_from:'酒店起价',nightly_average:'每晚均价',displayed_unspecified:'口径未明确',explicit_total:'页面总价（仍需核对）',checkout_payable:'整段在线支付金额',checkout_total:'单人机票含税总额'};
@@ -50,8 +50,13 @@ function showReadback(results){
   const e=q.evidence,fees=e?.fees;
   let details=fees?`票价 ¥${fees.adult} ＋ 服务包 ¥${fees.services.reduce((s,x)=>s+x.price,0)} ＋ 机建 ¥${fees.airport} ＋ 燃油税 ¥${fees.fuel}`:'';
   if(q.priceBasis==='checkout_payable'&&e?.totalReconciled){
-   const tax=TravelQuoteIngest.localTaxNote(scopes.get(q)||{},e);
-   details=[tax&&e.localTaxPending&&scopes.get(q)?.international&&['offer','checkout'].includes(e.taxSource)?'房费已含一般税费':'',tax||(!e.taxIncluded?'税费待核对':e.localTaxCny?'到店住宿税 ¥'+e.localTaxCny+'，合计 ¥'+((Math.round(e.onlinePayable*100)+Math.round(e.localTaxCny*100))/100):'已含税费'),
+   const checked=checkedStays.find(s=>s.city===q.city&&s.hotel===q.hotel&&s.roomType===q.roomType&&
+    s.checkIn===q.checkIn&&s.checkOut===q.checkOut&&s.capturedAt===q.capturedAt&&s.totalPrice===q.totalPrice);
+   const tax=checked?.taxCharge?checked.localTaxNote:TravelQuoteIngest.localTaxNote(scopes.get(q)||{},e);
+   const breakdown=Array.isArray(e.nightly)&&Array.isArray(e.adjustments)?
+    '逐晚 '+e.nightly.map(n=>n.date+' ¥'+n.price).join('、')+
+     (e.adjustments.length?'，调整 '+e.adjustments.map(n=>(n<0?'−':'+')+'¥'+Math.abs(n)).join(' '):''):'';
+   details=[breakdown,tax&&e.localTaxPending&&scopes.get(q)?.international&&['offer','checkout'].includes(e.taxSource)?'房费已含一般税费':'',tax||(!e.taxIncluded?'税费待核对':e.localTaxCny?'到店住宿税 ¥'+e.localTaxCny+'，合计 ¥'+((Math.round(e.onlinePayable*100)+Math.round(e.localTaxCny*100))/100):'已含税费'),
     e.accountDiscounts?.length?'优惠资格待核对：'+e.accountDiscounts.join('、'):'',e.extraFees?'另有收费待核对':''].filter(Boolean).join(' · ');
   }
   return `<div class="query-task">${esc(q.type==='flight'?[q.airline,q.number].filter(Boolean).join(' '):q.name||'酒店')}<br>${esc(q.roomType||'')} ${esc(q.departureDate||q.departure?.slice(0,10)||q.checkIn||'')} ${esc(q.departureTime||'')}<br>${esc(labels[q.priceBasis]||'口径未明确')}：¥${esc(q.displayedPrice??'未识别')}${details?'<br>'+esc(details):''}</div>`;
@@ -78,7 +83,7 @@ function showFlex(plan,coverage){
  summary.textContent=plan.dateOptions.length+' 种日期组合 · 合并为 '+n+' 项查询 · '+Math.ceil(n/batchLimit)+' 批。'+(coverage?'已齐 '+coverage.options.length+' 种，缺 '+coverage.missing+' 项报价。':'相同航班日期和住宿区间只查一次。');
  if(!coverage)return;
  const info=document.createElement('p');
- info.textContent='按出发日列出各段最低报价之和，含住宿。未筛时刻衔接、优惠资格及预算，实际方案见生成结果。';
+ info.textContent='按出发日列出各段最低预算之和，含住宿及可折算的住宿税预留。未筛时刻衔接、优惠资格和预算上限，实际方案见生成结果。';
  box.append(info);
  for(const d of coverage.days){
   const row=document.createElement('div');
@@ -304,6 +309,7 @@ async function extResult(r,context=autoQuoteGate){
  }
  if(r.status!=='completed')return endQuoteQuery(context,'failed','本次查询未完成。'+(r.message||'没有导入新报价。'));
  const report=TravelQuoteIngest.ingest(context,r.results,snapshot);TravelGA.validate(report.snapshot);
+ if(report.snapshot.hotelCheckoutCandidates?.length)showReadback(extObservations,report.snapshot.hotelCheckoutCandidates);
  const saved=snapshot.automatic&&snapshot.automaticSignature===context.signature;
  if(saved&&!report.ready){
   // A refresh with no usable route must not replace a usable saved one.

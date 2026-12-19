@@ -42,10 +42,16 @@ function validateHotelCheckout(q,t,party,sourceUrl){
 // excludes consumption tax and meals. A CNY checkout price is not this base.
 // Tokyo: https://www.my.metro.tokyo.lg.jp/w/008-20260630-260454292
 // Osaka: https://www.pref.osaka.lg.jp/o070070/toshimiryoku/syukuhakuzei/index.html
-function jpSchedule(t){
- if(!t.international||String(t.countryId)!=='78'||t.checkIn<'2025-09-01'||t.checkIn>=t.checkOut)return null;
- if(t.cityName==='东京'&&String(t.cityId)==='228'&&t.checkOut<='2027-04-01')return [[0,0],[10000,100],[15000,200]];
- if(t.cityName==='大阪'&&String(t.cityId)==='219')return [[0,0],[5000,200],[15000,400],[20000,500]];
+function jpSchedule(t,date){
+ if(!t.international||String(t.countryId)!=='78'||date<'2025-09-01'||t.checkIn>=t.checkOut)return null;
+ if(t.cityName==='东京'&&String(t.cityId)==='228'){
+  // From April 2027 the per-night base is truncated to 100 yen before
+  // applying 3%. The revised law does not provide a flat maximum.
+  // https://www.tax.metro.tokyo.lg.jp/kazei/leisure/shuk/jigyousha/qa Q28–29
+  if(date>='2027-04-01')return {percent:true};
+  return {bands:[[0,0],[10000,100],[15000,200]]};
+ }
+ if(t.cityName==='大阪'&&String(t.cityId)==='219')return {bands:[[0,0],[5000,200],[15000,400],[20000,500]]};
  return null;
 }
 function yenPair(pairs){
@@ -63,33 +69,40 @@ function applyYenPair(charge,pair){
  if(!charge||!pair||!charge.maxJpy)return charge;
  // Use the seller's displayed equivalence, rounded up to one fen. This
  // is a budgeting conversion only, never a substitute for the hotel tax.
- const cents=Math.ceil(charge.maxJpy*Math.round(pair.cny*100)/pair.yen);
+ const product=charge.maxJpy*Math.round(pair.cny*100);
+ if(!Number.isSafeInteger(product))return charge;
+ const cents=Math.ceil(product/pair.yen);
  return {...charge,fx:pair,reserveCny:cents/100};
 }
 function lodgingTax(t,e){
  if(!t.international||e.localTaxPending!==true)return null;
  const nights=(Date.parse(t.checkOut)-Date.parse(t.checkIn))/86400000;
  if(!Number.isInteger(nights)||nights<=0||nights>366)return null;
- const bands=jpSchedule(t),pair=String(t.countryId)==='78'?yenPair(e.yenPairs):null;
+ const pair=String(t.countryId)==='78'?yenPair(e.yenPairs):null;
  const exact=String(t.countryId)==='78'&&e.localTaxDisclosure==='excluded';
  const fixed=e.localTaxJpy;
  if(exact&&['explicit_stay_jpy','explicit_nightly_jpy'].includes(e.localTaxBasis)&&Number.isSafeInteger(fixed)&&fixed>0&&fixed<=1e7)
   return applyYenPair({mode:'stated',nights,minJpy:fixed,maxJpy:fixed},pair);
- if(!bands)return null;
+ const dates=Array.from({length:nights},(_,i)=>new Date(Date.parse(t.checkIn)+i*86400000).toISOString().slice(0,10));
+ const schedule=dates.map(d=>jpSchedule(t,d));
+ if(schedule.some(s=>!s))return null;
  const bases=e.taxableNightlyJpy;
  if(exact&&Array.isArray(bases)&&bases.length===nights&&bases.every(n=>Number.isSafeInteger(n)&&n>0&&n<=1e8)){
-  const taxes=bases.map(n=>bands.filter(row=>n>=row[0]).at(-1)[1]);
+  const taxes=bases.map((n,i)=>schedule[i].percent?(n<13000?0:Math.floor(n/100)*3):
+   schedule[i].bands.filter(row=>n>=row[0]).at(-1)[1]);
   const sum=taxes.reduce((a,b)=>a+b,0);
   return applyYenPair({mode:'tariff',nights,minJpy:sum,maxJpy:sum,bases,taxes},pair);
  }
- return applyYenPair({mode:'range',nights,minJpy:0,maxJpy:nights*bands.at(-1)[1],daily:bands.map(v=>v[1])},pair);
+ if(schedule.some(s=>s.percent))return null;
+ const bands=schedule[0].bands;
+ return applyYenPair({mode:'range',nights,minJpy:0,maxJpy:nights*bands.at(-1)[1],daily:bands.map(v=>v[1]),excluded:exact},pair);
 }
 function taxDescription(charge){
  if(!charge)return '';
  const {mode,nights,maxJpy,reserveCny}=charge;
  const note=mode==='stated'?'到店另付住宿税 '+maxJpy+' 日元':
   mode==='tariff'?'逐晚住宿税 '+charge.taxes.join(' + ')+' ＝ '+maxJpy+' 日元':
-  '缺少日元计税房价，住宿税每人 '+nights+' 晚为 0 至 '+maxJpy+' 日元';
+  (charge.excluded?'住宿税另计':'是否另收住宿税待核')+'，缺少日元计税房价，每人 '+nights+' 晚为 0 至 '+maxJpy+' 日元';
  return note+(reserveCny?'，'+(mode==='range'?'按上限预留':'折合约')+' ¥'+reserveCny.toFixed(2)+
   '（携程本次页面 '+charge.fx.yen+' 日元约 ¥'+charge.fx.cny.toFixed(2)+'）':maxJpy?'，未折算为人民币':'');
 }
@@ -104,7 +117,9 @@ const domesticNote='国内整段公示应付已对账，可开票，页面未单
 function localTaxNote(t,e){
  if(domesticPayable(t,e))return domesticNote;
  if(e.localTaxPending!==true||!t.international)return '';
- return taxDescription(lodgingTax(t,e))||(e.localTaxDisclosure==='excluded'?'住宿税另计':'住宿税待核')+'，未计入';
+ return taxDescription(lodgingTax(t,e))||(t.cityName==='东京'&&t.checkOut>'2027-04-01'?
+  '东京自 2027-04-01 起每人每晚计税房价达到 13000 日元才按 3% 计税，缺少税基，未计入预算':
+  (e.localTaxDisclosure==='excluded'?'住宿税另计':'住宿税待核')+'，未计入');
 }
 function verifiedFare(q){
  const e=q.provenance?.evidence,offer=e?.expandedOffer;
