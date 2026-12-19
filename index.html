@@ -3,13 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f8fa">
+<meta name="description" content="选择城市和日期，比较机票和酒店价格，规划每天的游玩时间和交通路线。">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css?v=131218"><link rel="stylesheet" href="maplibre-gl.css?v=131218">
-<link rel="stylesheet" href="style.css?v=r190">
+<link rel="stylesheet" href="style.css?v=ui191">
 <link rel="stylesheet" href="intermodal.css?v=131218b"><link rel="stylesheet" href="decision-memory.css?v=131218b">
 </head>
 <body>
+<a class="skip-link" href="#step1">跳到行程设置</a>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ico-ticket" viewBox="0 0 24 24"><path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 1 0 0-4zM15 5v2m0 4v2m0 4v2"/></symbol>
+  <symbol id="ico-bed" viewBox="0 0 24 24"><path d="M3 18v-8h18v8M3 15h18M5 10V5h14v5M8 8h2m4 0h2"/></symbol>
+  <symbol id="ico-flight" viewBox="0 0 24 24"><path d="m3 6 3 1 5 3 6-6c2-2 5-2 4 1l-6 7 3 8-2 1-5-6-4 3v3l-2-2-3-2 3-1 3-4-6-5Z"/></symbol>
   <symbol id="ico-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="ico-rail" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="4"/><path d="M4 11h16M12 3v8m-4 4h.1m7.9 0h.1M8 18l-3 3m11-3 3 3"/></symbol>
   <symbol id="ico-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
@@ -81,10 +87,10 @@
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-text">
       <h1 id="heroTitle">下一站，<em>去哪里</em>？</h1>
-      <p>选好城市和景点，比较每条路线的花费和游玩时间。</p>
+      <p>选好城市和日期，比较机酒费用、交通耗时和游玩时间。</p>
       <div class="hero-actions">
         <a class="primary big" href="#step1">开始规划<svg class="ico"><use href="#ico-arrow"/></svg></a>
-        <button id="loadIntercityExample" class="big" type="button"><svg class="ico"><use href="#ico-book"/></svg>查看示例</button>
+        <a class="big ghost" href="#step2" data-quote-jump><svg class="ico" aria-hidden="true"><use href="#ico-ticket"/></svg>机酒查价</a>
       </div>
     </div>
     <div class="postcards" aria-hidden="true">
@@ -218,7 +224,7 @@
 
     <div class="results">
       <section class="step card" id="places" aria-labelledby="placesTitle">
-        <header class="step-head"><svg class="ico"><use href="#ico-pin"/></svg><h2 id="placesTitle">选择景点</h2></header>
+        <header class="step-head"><svg class="ico"><use href="#ico-pin"/></svg><h2 id="placesTitle">选择景点</h2><a href="#step2" data-quote-jump>去查机酒<svg class="ico" aria-hidden="true"><use href="#ico-arrow"/></svg></a></header>
         <div id="placeTabs" class="chips" aria-label="选择目的地"></div>
         <div class="place-search"><input type="search" id="placeQuery" placeholder="搜索景点或酒店" aria-label="搜索景点或酒店" maxlength="80"><button type="button" id="searchPlace" class="primary">在线搜索</button></div>
         <div class="place-actions">
@@ -282,13 +288,14 @@
       <section class="step card" id="step2" aria-labelledby="step2Title">
         <header class="step-head"><svg class="ico"><use href="#ico-wallet"/></svg><h2 id="step2Title">交通与住宿</h2><span class="pill" id="modeBadge">合成数据演示</span></header>
         <div class="source-tabs" role="tablist" aria-label="价格来源">
-          <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="true" data-tab="demo"><strong>示例价格</strong></button>
-          <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong></button>
-          <button type="button" role="tab" id="tab-ext" aria-controls="pane-ext" aria-selected="false" data-tab="ext"><strong>浏览器扩展</strong></button>
+          <button type="button" role="tab" id="tab-ext" aria-controls="pane-ext" aria-selected="true" data-tab="ext"><strong>浏览器扩展</strong></button>
           <button type="button" role="tab" id="tab-compare" aria-controls="pane-compare" aria-selected="false" data-tab="compare"><strong>携程核价</strong></button>
+          <button type="button" role="tab" id="tab-manual" aria-controls="pane-manual" aria-selected="false" data-tab="manual"><strong>手动录入</strong></button>
+          <button type="button" role="tab" id="tab-demo" aria-controls="pane-demo" aria-selected="false" data-tab="demo"><strong>导入与示例</strong></button>
         </div>
+        <div class="tabpane" id="pane-ext" role="tabpanel" aria-labelledby="tab-ext"></div>
         <div class="tabpane" id="pane-compare" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
-        <div class="tabpane" id="pane-demo" role="tabpanel" aria-labelledby="tab-demo">
+        <div class="tabpane" id="pane-demo" role="tabpanel" aria-labelledby="tab-demo" hidden>
           <div class="notice">
             <details class="help"><summary>当前报价来源</summary><p id="source"></p></details>
             <div class="actions">
@@ -303,14 +310,13 @@
           </div>
         </div>
         <div class="tabpane" id="pane-manual" role="tabpanel" aria-labelledby="tab-manual" hidden></div>
-        <div class="tabpane" id="pane-ext" role="tabpanel" aria-labelledby="tab-ext" hidden></div>
         <div id="intermodal"></div>
       </section>
 
       <!-- 第 4 步：生成 -->
       <section class="step card" id="step3" aria-labelledby="step3Title">
         <header class="step-head"><svg class="ico"><use href="#ico-route"/></svg><h2 id="step3Title">生成方案</h2></header>
-        <p id="demoReminder" hidden>示例价格仅供试算。<button type="button" id="priceJump">前往查价 →</button></p>
+        <p id="demoReminder" hidden>当前为示例价格，仅供试算。<button type="button" id="priceJump">前往查价 →</button></p>
         <details id="geoEditor" hidden>
           <summary>核对或补充酒店位置</summary>
           <p class="tip">选择景点或自动计算机场接驳时，优先使用携程酒店坐标。缺少位置时，在线模式会向地图服务查询城市和酒店名。无法唯一匹配时，请修改关键词搜索或填写 WGS84 经纬度。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
@@ -321,7 +327,7 @@
           <button class="primary big" id="run" type="button">生成参考行程 →</button>
         </div>
         <button id="stopTransit" type="button" hidden>取消路线查询</button>
-        <progress id="progress" value="0" max="1"></progress>
+        <progress id="progress" aria-label="行程生成进度" value="0" max="1"></progress>
         <div id="status" role="status" aria-live="polite"></div>
         <button id="fixSetting" type="button" hidden>定位需要修改的设置 ↑</button>
         <div id="missingQuotes" class="missing-quotes" hidden></div>
@@ -332,24 +338,33 @@
       <!-- 结果 -->
       <div id="itineraryResult" role="region" aria-labelledby="resultHeading">
         <div class="step-head"><h2 id="resultHeading" tabindex="-1">你的参考行程</h2><span id="resultSource" class="pill" hidden></span></div>
+        <section class="cost-overview" aria-labelledby="costHeading">
+          <div class="cost-lead">
+            <div role="group" aria-live="polite" aria-atomic="true"><span id="costHeading">预计总费用</span><strong id="cost">—</strong></div>
+            <div class="cost-actions">
+              <a href="#routeDetail">查看行程<svg class="ico" aria-hidden="true"><use href="#ico-arrow"/></svg></a>
+              <a href="#planChoices" id="comparePlans">比较方案</a>
+            </div>
+          </div>
+          <div id="paymentSummary" hidden></div>
+          <div id="costHighlights"></div>
+          <details id="costDetails">
+            <summary><span>费用明细</span><span id="costBar" aria-hidden="true"></span><svg class="ico"><use href="#ico-down"/></svg></summary>
+            <dl id="costItems"></dl>
+          </details>
+        </section>
         <div class="stats">
-          <div><span>预计总费用</span><strong id="cost">—</strong></div>
           <div><span>跨城交通时间</span><strong id="transport">—</strong></div>
           <div><span id="commuteLabel">市内通勤</span><strong id="commute">—</strong><small></small></div>
           <div><span id="playLabel">预计净游玩时间</span><strong id="play">—</strong><small></small></div>
           <div><span>旅途疲劳度</span><strong id="fatigue">—</strong></div>
-          <div><span>单站最高预算占用率</span><strong id="budgetPressure">—</strong></div>
+          <div><span>单站预算最高占用</span><strong id="budgetPressure">—</strong></div>
         </div>
-
-        <details id="costDetails">
-          <summary><span>费用明细</span><span id="costBar" aria-hidden="true"></span><svg class="ico"><use href="#ico-down"/></svg></summary>
-          <dl id="costItems"></dl>
-        </details>
         <p class="tip" id="journeyWarning" role="status" hidden></p>
           <div id="timeLedger" hidden></div>
         <p id="pickPrompt" hidden><a href="#places">选择景点，计算游玩时间 →</a></p>
         <section class="card" id="planChoices">
-          <div class="title"><h3>可选方案</h3><button id="download" type="button" disabled>导出所选方案</button></div>
+          <div class="title"><h3>可选方案 <span id="planCount"></span></h3><button id="download" type="button" disabled>导出所选方案</button></div>
           <details class="help" id="calculationNotes"><summary>计算依据与待核实项</summary><p id="qualityNote" role="status"></p></details>
           <button type="button" id="fixHotelLocation" hidden>核对酒店位置</button>
           <div id="shortcuts" aria-label="按偏好选择方案"></div>
@@ -358,7 +373,8 @@
 
         <section class="card" id="routeDetail">
           <div class="title"><h3>行程与路线示意</h3><button id="animate" type="button" disabled>播放路线</button></div>
-          <canvas id="map" height="280"></canvas>
+          <canvas id="map" height="280" aria-label="所选方案的路线示意"></canvas>
+          <nav id="timelineNav" aria-label="跳转到行程中的一站" hidden></nav>
 
           <div id="timeline" class="empty">你的行程会显示在这里。每段出行都已检查舒适度和时间衔接。</div>
         </section>
@@ -404,6 +420,7 @@
         </div>
         <ol id="tripStops" aria-label="往返路线"></ol>
         <div class="ticket-foot"><div><span>全程预算</span><strong id="tripBudget"></strong></div>
+          <div id="ticketUsage" hidden><div><span id="ticketPlan"></span><strong id="ticketTotal"></strong></div><meter id="budgetMeter" min="0" aria-label="所选方案预算占用"></meter></div>
           <a id="nextStep" class="primary big" href="#places"><span>选择景点</span><svg class="ico"><use href="#ico-arrow"/></svg></a>
           <a id="jumpDetail" href="#routeDetail" hidden>查看行程与路线</a>
         </div>
@@ -412,6 +429,7 @@
         <h3>快捷路线</h3>
         <button type="button" id="worldRoute">上海 → 首尔 → 东京<svg class="ico"><use href="#ico-arrow"/></svg></button>
         <button type="button" id="japanRoute">北京 → 东京 → 大阪<svg class="ico"><use href="#ico-arrow"/></svg></button>
+        <button id="loadIntercityExample" type="button"><svg class="ico" aria-hidden="true"><use href="#ico-book"/></svg>查看教学示例</button>
       </section>
     </div>
   </div>
@@ -425,9 +443,9 @@
     <a href="extension-privacy.html">隐私与数据</a>
   </footer>
 </main>
-<script src="international.js?v=131218"></script><script src="journey.js?v=r140"></script><script src="engine.js?v=r190"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=r140"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=r1902"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=r140"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=r180"></script><script src="quote-ingest.js?v=r1902"></script><script src="quote-entry.js?v=r180"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=r1903"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=r180"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=r180"></script>
+<script src="international.js?v=131218"></script><script src="journey.js?v=r140"></script><script src="engine.js?v=r190"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=r140"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=ui191"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=r140"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=r180"></script><script src="quote-ingest.js?v=r1902"></script><script src="quote-entry.js?v=r180"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=ui191"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=r180"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=ui191"></script>
 <script src="compare.js?v=r180"></script><script src="quote-paste.js?v=131218"></script><script src="compare-ui.js?v=r180"></script>
-<script src="journal.js?v=r190"></script>
+<script src="journal.js?v=ui191"></script>
 <script src="route-history.js?v=r180"></script>
 <script src="intermodal.js?v=r140"></script>
 <script src="decision-memory.js?v=r180"></script>

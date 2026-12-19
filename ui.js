@@ -48,14 +48,22 @@
     tab.addEventListener('click', () => showTab(tab.dataset.tab));
     tab.addEventListener('keydown', e => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-      if (!step) return;
+      if (!step && !['Home','End'].includes(e.key)) return;
       e.preventDefault();
-      const i = (tabs.indexOf(tab) + step + tabs.length) % tabs.length;
+      const i = e.key==='Home'?0:e.key==='End'?tabs.length-1:(tabs.indexOf(tab) + step + tabs.length) % tabs.length;
       showTab(tabs[i].dataset.tab, true);
     });
   }
   const current = typeof snapshot === 'object' && snapshot ? snapshot : {};
-  showTab(current.automatic ? 'ext' : current.manual ? 'manual' : 'demo');
+  showTab(current.automatic ? 'ext' : current.manual ? 'manual' : current.mode==='demo' ? 'ext' : 'demo');
+  // Opening the live panel does not initiate a quote request.
+  for (const link of document.querySelectorAll('[data-quote-jump]')) {
+    link.addEventListener('click',e=>{
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      showTab('ext');
+      byId('tab-ext').focus({preventScroll:true});
+    });
+  }
   if(new URLSearchParams(location.search).get('route')==='japan')startJapan();
   if(new URLSearchParams(location.search).get('route')==='world')startWorld();
 
@@ -81,7 +89,7 @@
     result.classList.remove('is-empty');
     if (wasEmpty) redraw();
   });
-  // 只在从未生成过方案时显示占位提示；之后保留结果区（会显示“请重新搜索”），避免页面突然变短。
+  // 配置有变时隐藏旧方案，下一次生成后再展开。
   result.classList.add('is-empty');
   byId('insights').addEventListener('toggle', redraw);
 
@@ -185,6 +193,7 @@
   }
   function renderMissing() {
     const tasks = missingTasks();
+    const wasOpen = missingBox.querySelector('details')?.open;
     missingBox.hidden = !tasks.length;
     missingBox.replaceChildren();
     if (!tasks.length) return;
@@ -197,22 +206,32 @@
     const toRetry=reference?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot):tasks;
     retry.textContent = reference?`重试缺少的 ${toRetry.length} 项参考报价`:`重试缺少的 ${tasks.length} 项报价`;
     retry.hidden=!toRetry.length;
-    if(reference && !toRetry.length)head.textContent='已取得整段住宿参考价。需要核实完整含税价时，可逐笔核对。';
+    if(reference && toRetry.length)head.textContent='自动排程还缺 '+toRetry.length+' 项报价，可重试或逐项补录。';
     retry.addEventListener('click', () => { showTab('ext'); byId('extQuery').click(); });
-    missingBox.append(head, retry);
+    if(toRetry.length)missingBox.append(head, retry);
+    const optional=tasks.filter(t=>!toRetry.includes(t));
+    const reviewGroup=document.createElement('details');
+    if(optional.length){
+      const summary=document.createElement('summary');
+      summary.textContent='核对 '+optional.length+' 段住宿的税费和优惠';
+      reviewGroup.append(summary);
+      reviewGroup.open=!!wasOpen;
+    }
     for (const t of tasks) {
+      const group=optional.includes(t)?reviewGroup:missingBox;
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = '补录 · ' + taskName(t);
       b.addEventListener('click', () => fillMissing(t));
-      missingBox.append(b);
+      group.append(b);
       if (t.type === 'hotel') for (const row of candidates) {
         if (row.city !== t.city || row.checkIn !== t.checkIn || row.checkOut !== t.checkOut) continue;
         const review = document.createElement('button');
         review.type = 'button'; review.textContent = `核对这笔结算价 · ${row.name} · ${row.roomType} · ¥${row.totalPrice}`;
         review.addEventListener('click', () => fillMissing(t,row));
-        missingBox.append(review);
+        group.append(review);
       }
     }
+    if(optional.length)missingBox.append(reviewGroup);
   }
   // The restore prompt and the button must use the same regional storage key.
   const resume = document.createElement('button');

@@ -6,11 +6,24 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <p id="flexSummary" role="status"></p>
  <div id="flexPrices"></div>
 </div>
-<div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.19.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.19.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
 <div id="extPlan" aria-live="polite"></div>
-<div class="actions"><button id="extQuery" class="primary">查询携程报价</button><button id="extResume" disabled>登录或验证后继续</button><button id="extCancel">取消查询</button><button id="extExport" disabled>下载查询记录</button></div>
-<div id="extReadback" aria-live="polite"></div>
-<p id="extStatus" role="status" aria-live="polite">请在此浏览器登录携程。查价不会下单，完成后只关闭本次自动打开的页面。</p>
+<div class="actions query-actions">
+ <button id="extQuery" class="primary"><svg class="ico" aria-hidden="true"><use href="#ico-ticket"/></svg><span>查询携程报价</span></button>
+ <button id="extResume" class="primary" disabled>登录或验证后继续</button>
+ <button id="extCancel" disabled>取消查询</button>
+ <button id="extExport" disabled>下载查询记录</button>
+</div>
+<div id="extProgress" hidden><progress id="extProgressBar" aria-label="当前查询项"></progress></div>
+<p id="extStatus" role="status" aria-live="polite">请先登录携程。查价不会下单，只关闭本次自动打开的页面。</p>
+<details id="quoteReceipts" class="quote-fold" hidden>
+ <summary id="quoteReceiptLabel">查价记录与费用明细</summary>
+ <div id="extReadback" tabindex="0" role="region" aria-labelledby="quoteReceiptLabel"></div>
+</details>
+<details id="extConnection" class="quote-fold">
+ <summary><span id="connectionLabel">正在检测扩展…</span><span>安装与连接</span></summary>
+ <div id="connectionInfo"></div>
+ <div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.19.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.19.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+</details>
 <details class="help"><summary>查询范围与费用</summary>
 <p>扩展按行程顺序查价，自动导入完整报价。国内首程查首站到达日，境外首程查最早出发日。后续航段和返程查上一站离开日，酒店按入住和退房日期查询。</p>
 <p>弹性日期按各站允许的推迟天数和假期余量计算。调整住宿晚数时保留跨日航班的当地日期差，后续入住日仍须在各站范围内。每批最多查询 24 项，有完整报价的日期可先参与计算。</p>
@@ -24,6 +37,15 @@ let extStopping=false;
 const queryActive=context=>['pending','paused'].includes(context?.state);
 function syncQueryButtons(){
  const paused=autoQuoteGate?.state==='paused';
+ const active=queryActive(autoQuoteGate);
+ extPanel.dataset.state=paused?'paused':active?'pending':'idle';
+ $('extQuery').querySelector('span').textContent=active?'正在查询报价':'查询携程报价';
+ $('extQuery').setAttribute('aria-busy',String(!!active));
+ if(!active){
+  $('extProgress').hidden=true;
+  $('extProgressBar').removeAttribute('value');
+  $('extPlan').querySelector('[aria-current]')?.removeAttribute('aria-current');
+ }
  if(paused&&!busy)$('run').disabled=$('priceSource').value!=='compare';
  for(const [id,disabled] of [['extResume',!paused||extBusy],['extCancel',!queryActive(autoQuoteGate)||extStopping],['extExport',!extObservations.length]]){
   // The optimizer temporarily disables all controls and resets them by data-locked.
@@ -45,6 +67,13 @@ function showReadback(results,checkedStays=[]){
  const records=results.flatMap(r=>r.observations||[]).sort((a,b)=>priority(b)-priority(a));
  const labels={expanded_tax_included:'直飞经济舱展开含税价（行李另核）',listed_fare_from:'航班起价',listed_room_from:'酒店起价',nightly_average:'每晚均价',displayed_unspecified:'口径未明确',explicit_total:'页面总价（仍需核对）',checkout_payable:'整段在线支付金额',checkout_total:'单人机票含税总额'};
  const notes=results.map(r=>r.message).filter(Boolean);
+ const receipts=$('quoteReceipts');
+ receipts.hidden=!records.length&&!notes.length;
+ if(receipts.hidden)receipts.open=false;
+ const hotels=records.filter(q=>q.type==='hotel'&&q.evidence?.totalReconciled).length;
+ const flights=records.filter(q=>q.type==='flight'&&(q.evidence?.expandedOffer||q.evidence?.fees)).length;
+ const counts=[flights?flights+' 条航班':'',hotels?hotels+' 笔住宿账单':''].filter(Boolean);
+ $('quoteReceiptLabel').textContent=counts.length?'查价记录 · '+counts.join('、'):'查价记录与提示';
  const scopes=new Map(results.flatMap(r=>(r.observations||[]).map(q=>[q,r.task])));
  $('extReadback').innerHTML=(notes.length?'<h3>查价结果</h3>'+notes.map(n=>`<p>${esc(n)}</p>`).join(''):'')+(records.length?'<h3>费用明细</h3><p>优先采用含税总价，机票已计入所选服务包费用。酒店仅有结算参考价时，自动计算会标出待核对项。</p>'+records.slice(0,30).map(q=>{
   const e=q.evidence,fees=e?.fees;
@@ -153,7 +182,12 @@ function extCodes(){
  const coverage=plan.dateOptions&&snapshot.automatic&&snapshot.automaticSignature===extSignature()?itineraryCoverage(plan,snapshot):null;
  showFlex(plan,coverage);
  const html=tasks.map(t=>`<div class="query-task">${t.type==='flight'?`机票 · ${esc(t.fromName)} → ${esc(t.toName)}<div>起飞 ${esc(t.date)}${t.arrivalDate?" · 当地抵达 "+esc(t.arrivalDate):t.returnBy?" · 最晚回家 "+esc(t.returnBy):""}</div>`:`酒店 · ${esc(t.cityName)}<div>入住 ${esc(t.checkIn)} · 退房 ${esc(t.checkOut)}</div>`}<a href="${esc(t.url)}" target="_blank" rel="noopener">查看携程</a></div>`).join('');
- $('extPlan').innerHTML=tasks.length>10?'<details><summary>查看 '+tasks.length+' 项查询</summary>'+html+'</details>':html;
+ const open=$('extPlan').querySelector('details')?.open;
+ const fares=tasks.filter(t=>t.type==='flight').length;
+ const route=[$('homeName').value,...stations.map(s=>s.name),$('homeName').value].map(esc).join(' → ');
+ const dates=esc($('start').value)+' 至 '+esc($('end').value);
+ $('extPlan').innerHTML='<details class="quote-fold"'+(open?' open':'')+'><summary><span><b>'+route+'</b><span>'+dates+
+   '</span><span>'+fares+' 项机票 · '+(tasks.length-fares)+' 项住宿</span></span></summary>'+html+'</details>';
  $('extQuery').disabled=extBusy;
  }catch(e){$('extPlan').innerHTML=`<p class="query-error">${esc(e.message)}</p>`;$('extQuery').disabled=true;}}
 const hostedTravelSite='https://kashi486.github.io/xingjian-travel/';
@@ -178,7 +212,20 @@ window.addEventListener('message',e=>{
  const m=e.data;
  if(m?.channel==='xingjian-progress-v1'){
   if(autoQuoteGate?.state!=='pending'||!m.id||m.id!==autoQuoteGate.queryId)return;
+  if(!Number.isInteger(m.index)||!Number.isInteger(m.total)||m.index<0||m.total<=0)return;
   const step=Math.min(m.index+1,m.total);
+  const cursor=autoQuoteGate.cursor||0,all=autoQuoteGate.requested||[];
+  const task=all[cursor+step-1];
+  if(task&&Number.isInteger(step)&&step>0){
+   const meter=$('extProgressBar');
+   meter.max=all.length;meter.value=cursor+step;
+   meter.setAttribute('aria-valuetext','正在查询第 '+(cursor+step)+' 项，共 '+all.length+' 项');
+   $('extProgress').hidden=false;
+   const index=autoQuoteGate.tasks.findIndex(t=>t.url===task.url);
+   const rows=$('extPlan').querySelectorAll('.query-task');
+   for(const row of rows)row.removeAttribute('aria-current');
+   rows[index]?.setAttribute('aria-current','step');
+  }
   $('extStatus').textContent=(autoQuoteGate.batchLabel||'')+step+'/'+m.total+' · '+m.message;return;
  }
  if(m?.channel!=='xingjian-result-v1'||!extPending.has(m.id))return;
@@ -386,12 +433,19 @@ $('extPing').onclick=async()=>{
   if(r.status!=='connected')throw Error(r.message||'未连接到扩展。');
   showExtensionVersion(r.version);
   if(!queryActive(autoQuoteGate))$('extStatus').textContent='扩展 '+r.version+' 已连接。部分页面可能需要手动核价。';
- }catch(e){if(!queryActive(autoQuoteGate))$('extStatus').textContent=e.message;}
+ }catch(e){
+  await showExtensionVersion(null);
+  if(!queryActive(autoQuoteGate))$('extStatus').textContent=e.message;
+ }
 };
 function queryError(context,error){
  if(!context){$('extStatus').textContent=error.message;return;}
  if(context!==autoQuoteGate)return;
  endQuoteQuery(context,'failed','查询未完成。'+error.message);
+ if(['missing','outdated'].includes($('extConnection').dataset.state)){
+  $('extConnection').open=true;
+  if(!$('pane-ext').hidden)$('extConnection').scrollIntoView({block:'nearest'});
+ }
 }
 function finishQuoteRequest(context){
  if(context&&context!==autoQuoteGate&&queryActive(autoQuoteGate))return;
@@ -415,7 +469,7 @@ $('extQuery').onclick=async()=>{
   else{extObservations=[];showReadback([]);$('extExport').disabled=true;}
   window.dispatchEvent(new Event('travel-route-used'));
   autoQuoteGate=context;
-  invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在采集 · 暂停演示计算';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
+  invalidate();extBusy=true;$('run').disabled=true;$('extQuery').disabled=true;$('modeBadge').textContent='正在查价';$('status').textContent='正在查询报价，完整数据返回后会自动开始计算。';
   syncQueryButtons();$('status').className='';$('extStatus').textContent='正在检测扩展…';
   const ping=await extCall('PING',undefined,context);
   if(context!==autoQuoteGate || context.state==='cancelled')return;
@@ -502,10 +556,11 @@ async function showExtensionVersion(installed){
   if(!versions)throw Error('版本清单不可用');
   const state=installed?ExtensionCompatibility.state(installed,versions):'missing';
   const messages={outdated:'本机文件同步后请重新加载扩展，或更新商店版。',unknown:'无法匹配版本，请检查扩展。',newer:'插件较新，请刷新网站以更新页面。',compatible:'机酒报价协议兼容。',updateAvailable:'当前兼容，可更新插件。',missing:'尚未连接。使用插件采集前请安装或刷新页面。'};
+  extensionBanner.dataset.version=installed||'';
   extensionBanner.dataset.state=state;
   extensionBanner.textContent='机酒插件 '+(installed||'未检测到')+' · 网站最低要求 '+versions.minimum+' · '+messages[state];
   if(!installed&&location.protocol==='file:')linkToHostedTravel(extensionBanner);
-  for(const link of extPanel.querySelectorAll('a[download]'))link.search='?v='+encodeURIComponent(versions.latest);
+  for(const link of $('extConnection').querySelectorAll('a[download]'))link.search='?v='+encodeURIComponent(versions.latest);
  } catch {extensionBanner.dataset.state='unknown';extensionBanner.textContent='无法读取插件版本要求，请刷新重试。';}
 }
 let handshakeSequence=0;
@@ -531,7 +586,7 @@ async function handshakeExtension(){
  const messages={ready:'本机识别服务已就绪。',permission_needed:'打开行间扩展 → 账号与本机配对 → 允许行间打开时连接本机服务，再刷新此页。',offline:'未连接到本机识别服务。在 Mac 上首次使用请下载本机识别服务，运行「安装按需启动.command」后刷新。'};
  companionStatus.textContent=messages[state]||messages.offline;
  if(state==='offline'){
-  const link=document.createElement('a');link.href=extPanel.querySelector('a[href^="xingjian-companion.zip"]').href;link.download='xingjian-companion.zip';
+  const link=document.createElement('a');link.href=$('extConnection').querySelector('a[href^="xingjian-companion.zip"]').href;link.download='xingjian-companion.zip';
   link.textContent='下载 Mac 本机服务';companionStatus.append(' ',link);
  }
  if(state!=='ready'){
