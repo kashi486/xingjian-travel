@@ -13,7 +13,11 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <button id="extCancel" disabled>取消查询</button>
  <button id="extExport" disabled>下载查询记录</button>
 </div>
-<div id="extProgress" hidden><progress id="extProgressBar" aria-label="当前查询项"></progress></div>
+<div id="extProgress" hidden>
+ <progress id="extProgressBar" aria-label="当前查询项"></progress>
+ <div class="query-update"><span id="extProgressCount"></span><span>上次更新 <time id="extUpdated"></time></span></div>
+ <p id="extSilence" role="status" hidden>超过 90 秒没有收到新进度。请查看携程页面是否需要登录或验证。若查询已中断，可以取消后重查。</p>
+</div>
 <p id="extStatus" role="status" aria-live="polite">请先登录携程。查价不会下单，只关闭本次自动打开的页面。</p>
 <details id="quoteReceipts" class="quote-fold" hidden>
  <summary id="quoteReceiptLabel">查价记录与费用明细</summary>
@@ -34,6 +38,28 @@ const extPanel=document.createElement('section');extPanel.className='card extens
 document.querySelector('.results .notice').after(extPanel);
 let extObservations=[],extBusy=false,autoQuoteGate=null;const extPending=new Map();
 let extStopping=false;
+// Silence means only that no update arrived. Never infer a result or trigger a retry.
+let lastProgressAt=0,progressTimer;
+function updateProgressAge(){
+ clearTimeout(progressTimer);
+ const pending=lastProgressAt&&autoQuoteGate?.state==='pending'&&autoQuoteGate.requested;
+ const delay=90000-Math.max(0,Date.now()-lastProgressAt);
+ $('extSilence').hidden=!pending||delay>0;
+ if(pending&&delay>0&&!document.hidden)progressTimer=setTimeout(updateProgressAge,delay);
+}
+function markProgress(index,total){
+ const now=new Date();
+ lastProgressAt=now.getTime();
+ const stamp=$('extUpdated');
+ stamp.parentElement.hidden=false;
+ stamp.dateTime=now.toISOString();
+ stamp.textContent=now.toLocaleTimeString('zh-CN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ $('extProgressCount').textContent='当前第 '+index+' / '+total+' 项';
+ updateProgressAge();
+}
+// Timers can be suspended while on the supplier tab or while the laptop sleeps.
+document.addEventListener('visibilitychange',updateProgressAge);
+window.addEventListener('pageshow',updateProgressAge);
 const queryActive=context=>['pending','paused'].includes(context?.state);
 function syncQueryButtons(){
  const paused=autoQuoteGate?.state==='paused';
@@ -41,6 +67,11 @@ function syncQueryButtons(){
  extPanel.dataset.state=paused?'paused':active?'pending':'idle';
  $('extQuery').querySelector('span').textContent=active?'正在查询报价':'查询携程报价';
  $('extQuery').setAttribute('aria-busy',String(!!active));
+ if(!active||paused){
+  if(paused)$('extProgress').hidden=true;
+  lastProgressAt=0;
+  updateProgressAge();
+ }
  if(!active){
   $('extProgress').hidden=true;
   $('extProgressBar').removeAttribute('value');
@@ -221,12 +252,13 @@ window.addEventListener('message',e=>{
    meter.max=all.length;meter.value=cursor+step;
    meter.setAttribute('aria-valuetext','正在查询第 '+(cursor+step)+' 项，共 '+all.length+' 项');
    $('extProgress').hidden=false;
+   markProgress(cursor+step,all.length);
    const index=autoQuoteGate.tasks.findIndex(t=>t.url===task.url);
    const rows=$('extPlan').querySelectorAll('.query-task');
    for(const row of rows)row.removeAttribute('aria-current');
    rows[index]?.setAttribute('aria-current','step');
   }
-  $('extStatus').textContent=(autoQuoteGate.batchLabel||'')+step+'/'+m.total+' · '+m.message;return;
+  $('extStatus').textContent=(autoQuoteGate.batchLabel||'')+m.message;return;
  }
  if(m?.channel!=='xingjian-result-v1'||!extPending.has(m.id))return;
  const p=extPending.get(m.id);clearTimeout(p.timer);extPending.delete(m.id);
@@ -303,6 +335,13 @@ async function runQuoteBatches(context,resume=false){
   const label=total>1?'第 '+(1+context.cursor/batchLimit)+' / '+total+' 批 · ':'';
   context.batchLabel=label;
   $('extStatus').textContent=label+'正在查询 '+batch.length+' 项报价。';
+  // A fresh batch is pending, but the supplier has not reported its first step.
+  $('extProgress').hidden=false;
+  $('extProgressBar').removeAttribute('value');
+  $('extProgressBar').removeAttribute('aria-valuetext');
+  $('extProgressCount').textContent='等待扩展返回进度';
+  $('extUpdated').parentElement.hidden=true;
+  lastProgressAt=Date.now();updateProgressAge();
   let response;
   try{response=await extCall(resume?'RESUME':'QUERY',resume?{queryId:context.queryId}:batch,context)}
   catch(err){
@@ -334,6 +373,8 @@ async function runQuoteBatches(context,resume=false){
   context.cursor+=batchLimit;
  }
  const results=[...collected.values()];
+ lastProgressAt=0;updateProgressAge();
+ $('extProgress').hidden=true;
  delete context.collected;delete context.requested;delete context.batchLabel;
  return extResult({status:'completed',results},context);
 }

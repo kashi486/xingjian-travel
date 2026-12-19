@@ -819,6 +819,7 @@ body:has(#routeHistory[open]){overflow:hidden}
  .step-head>[data-quote-jump]{gap:2px}
 }
 /* Query plan and receipts keep the running job beside its controls. */
+#pane-ext:empty::before{content:"正在加载查价工具。若长时间没有显示，请刷新页面。";display:block;color:var(--muted);padding-block:12px}
 .quote-fold{min-width:0;color:var(--text);overflow-wrap:anywhere}
 .quote-fold>summary,.missing-quotes details>summary,.transfer-details>summary{
  display:flex;align-items:center;gap:10px;padding:10px 0;min-height:44px;font-weight:600;line-height:1.5;color:var(--brand-dark)
@@ -861,6 +862,9 @@ body:has(#routeHistory[open]){overflow:hidden}
 #extProgressBar{display:block;width:100%;height:8px;background:#dcecf6;border:none;border-radius:8px;accent-color:var(--brand)}
 #extProgressBar::-webkit-progress-bar{background:#dcecf6;border-radius:8px}
 #extProgressBar::-webkit-progress-value{background:var(--brand);border-radius:8px}
+.query-update{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;margin-top:7px;color:var(--muted);font-variant-numeric:tabular-nums}
+.query-update span:first-child{font-weight:600;color:var(--brand-dark)}
+#extSilence{margin:10px 0;padding:11px 14px;border-radius:12px;color:#794413;background:var(--accent-soft)}
 #extStatus{color:var(--muted);margin:8px 0 12px;white-space:pre-line;text-wrap:pretty}
 .extension-panel[data-state=pending] #extStatus{color:var(--brand-dark)}
 .extension-panel[data-state=paused] #extStatus{background:var(--accent-soft);color:#7e490c;padding:10px 14px;border-radius:12px}
