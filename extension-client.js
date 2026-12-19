@@ -1,6 +1,6 @@
 'use strict';
 const extPanel=document.createElement('section');extPanel.className='card extension-panel';extPanel.innerHTML=`<div class="title"><h2>携程查价</h2><span>1 位成人 · 1 间房</span></div>
-<label class="check"><input id="includeFlex" type="checkbox">弹性日期比价 · 同时查询可推迟日期</label>
+<label class="check"><input id="includeFlex" type="checkbox">弹性日期比价 · 含可推迟日期</label>
 <div id="flexSettings" hidden>
  <label class="check"><input id="flexNights" type="checkbox">允许各站增减 1 晚（每站 1 至 14 晚）</label>
  <p id="flexSummary" role="status"></p>

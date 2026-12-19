@@ -885,12 +885,19 @@ body:has(#routeHistory[open]){overflow:hidden}
  #connectionInfo{padding:12px}
 }
 @media(max-width:370px){
- #extConnection>summary{display:grid;grid-template-columns:minmax(0,1fr) 10px;gap:2px 8px}
- #extConnection>summary::after{grid-area:1/2/3/3}
- #extConnection>summary span:last-child{padding-left:18px}
- .extension-panel>.title{display:grid;gap:2px}
+ #extConnection>summary{gap:6px}
+ #extConnection>summary span:last-child{flex-shrink:0}
+ .extension-panel>.title{gap:4px}
 }
-
+@media(max-width:600px) and (max-height:700px){
+ #step2 .step-head{margin-bottom:10px}
+ .source-tabs{margin-bottom:6px}
+ #extConnection{margin-bottom:8px}
+ #extConnection>summary{padding-block:6px}
+ #extPlan{margin:5px 0 10px}
+ #extPlan summary{padding-block:9px}
+ .query-actions{margin-top:10px}
+}
 
 /* Price and decision summary */
 #itineraryResult>.step-head{margin:26px 0 15px}
