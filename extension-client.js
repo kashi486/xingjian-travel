@@ -26,7 +26,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
 <details id="extConnection" class="quote-fold">
  <summary><span id="connectionLabel">正在检测扩展…</span><span>安装与连接</span></summary>
  <div id="connectionInfo"></div>
- <div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.19.0" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.19.0" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
+ <div class="actions"><a class="filebutton" href="xingjian-extension.zip?v=0.19.1" download>下载本机扩展</a><a class="filebutton" href="xingjian-companion.zip?v=0.19.1" download>下载本机服务</a><a class="filebutton" href="extension-install.txt" target="_blank" rel="noopener">安装说明</a><button id="extPing">检测扩展</button></div>
 </details>
 <details class="help"><summary>查询范围与费用</summary>
 <p>扩展按行程顺序查价，自动导入完整报价。国内首程查首站到达日，境外首程查最早出发日。后续航段和返程查上一站离开日，酒店按入住和退房日期查询。</p>
@@ -109,6 +109,7 @@ function showReadback(results,checkedStays=[]){
  $('extReadback').innerHTML=(notes.length?'<h3>查价结果</h3>'+notes.map(n=>`<p>${esc(n)}</p>`).join(''):'')+(records.length?'<h3>费用明细</h3><p>优先采用含税总价，机票已计入所选服务包费用。酒店仅有结算参考价时，自动计算会标出待核对项。</p>'+records.slice(0,30).map(q=>{
   const e=q.evidence,fees=e?.fees;
   let details=fees?`票价 ¥${fees.adult} ＋ 服务包 ¥${fees.services.reduce((s,x)=>s+x.price,0)} ＋ 机建 ¥${fees.airport} ＋ 燃油税 ¥${fees.fuel}`:'';
+  if(fees&&Number.isFinite(e.appliedDiscount)&&e.appliedDiscount>0)details+='（已减 ¥'+e.appliedDiscount+'，已计入票价）';
   if(q.priceBasis==='checkout_payable'&&e?.totalReconciled){
    const checked=checkedStays.find(s=>s.city===q.city&&s.hotel===q.hotel&&s.roomType===q.roomType&&
     s.checkIn===q.checkIn&&s.checkOut===q.checkOut&&s.capturedAt===q.capturedAt&&s.totalPrice===q.totalPrice);
@@ -422,6 +423,7 @@ async function extResult(r,context=autoQuoteGate){
  }
  if(paused){
   context.state='paused';
+  $('extResume').textContent=r.code==='tab_lost'?'继续查询当前项':'登录或验证后继续';
   $('modeBadge').textContent='查询已暂停';
   $('status').textContent=$('extStatus').textContent=(context.batchLabel||'')+(r.message||'请完成携程登录或验证后继续。');
   return;
@@ -468,8 +470,11 @@ async function extResult(r,context=autoQuoteGate){
   const auto=$('priceSource').value==='auto';
   const pending=auto?TravelQuoteIngest.missingReferenceTasks(context.tasks,snapshot).filter(t=>!trainCovers(t)):null;
   const missing=auto?TravelQuoteIngest.missingFromSnapshot(pending,snapshot):report.missing;
-  const message=counts+(missing.length?(auto?' 自动排程尚缺 ':' 还缺 ')+missing.length+' 项报价：'+missing.join('；')+'。等待补齐，不使用示例价。':'')+
-   (report.issues.length?'\n采集提示：\n· '+report.issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');
+  const relevant=issue=>missing.some(label=>String(issue).startsWith(label+'：'));
+  const issues=[...report.issues.filter(relevant),...report.issues.filter(x=>!relevant(x))];
+  const retryHint=!snapshot.manual?'保持行程不变，再点“查询携程报价”只重查缺项。':'请核对后重新查询。';
+  const message=counts+(missing.length?(auto?' 自动排程尚缺 ':' 还缺 ')+missing.length+' 项报价：'+missing.join('；')+'。'+retryHint+'不使用示例价。':'')+
+   (issues.length?'\n采集提示：\n· '+issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');
   $('extStatus').textContent=message+saveWarning;
   const review=TravelQuoteIngest.reviewMessage(context.tasks,snapshot);
   $('status').className=review?'':'error';$('status').textContent=review||message;
@@ -545,7 +550,7 @@ $('extQuery').onclick=async()=>{
   syncQueryButtons();$('status').className='';$('extStatus').textContent='正在检测扩展…';
   const ping=await extCall('PING',undefined,context);
   if(context!==autoQuoteGate || context.state==='cancelled')return;
-  if(ping.status!=='connected'||!['compatible','newer','updateAvailable'].includes(ExtensionCompatibility.state(ping.version,{minimum:'0.19.0',latest:'0.19.0'})))throw Error(ping.message||'请先安装 0.19.0 或更新版本，重新加载扩展并刷新网页。');
+  if(ping.status!=='connected'||!['compatible','newer','updateAvailable'].includes(ExtensionCompatibility.state(ping.version,{minimum:'0.19.1',latest:'0.19.1'})))throw Error(ping.message||'请先安装 0.19.1 或更新版本，重新加载扩展并刷新网页。');
   const constraints=config();
   if(tasks.some(t=>t.international)&&!ping.internationalFares)throw Error('请更新并重新加载机酒扩展，然后刷新网页。');
   const instant=Date.now();
@@ -618,7 +623,7 @@ const extensionBanner=document.createElement('div');
 extensionBanner.id='extensionCompatibility';extensionBanner.className='hint';extensionBanner.setAttribute('role','status');
 extensionBanner.textContent='正在检测报价扩展…';
 document.querySelector('header').after(extensionBanner);
-const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.19.0',latest:'0.19.0'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
+const extensionVersions=location.protocol==='file:'?Promise.resolve({minimum:'0.19.1',latest:'0.19.1'}):fetch('extension-version.json',{cache:'no-cache'}).then(r=>{
  if(!r.ok)throw Error('版本清单未加载');
  return r.json();
 }).catch(()=>null);
