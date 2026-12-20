@@ -227,14 +227,42 @@ function extCall(action,tasks,context){
  if(location.protocol==='file:')return Promise.reject(Error(localFileNotice));
  const id=crypto.randomUUID();
  if(action==='QUERY'&&context)context.queryId=id;
+ const querying=action==='QUERY'||action==='RESUME';
+ const count=querying?Math.min(batchLimit,context.requested.length-context.cursor):0;
  const timeout={HOTEL_POSITIONS:10500,PING:2500,WAKE_COMPANION:8000,CANCEL:4000}[action]||
-  Math.max(240000,(tasks?.length||24)*150000);
+  Math.max(240000,count*150000);
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>{
+  const request={resolve,reject,context};
+  const started=Date.now(),limit=started+2*timeout;
+  let deadline=started+timeout;
+  function expire(){
+   if(extPending.get(id)!==request)return;
+   const left=deadline-Date.now();
+   if(left>0){request.timer=setTimeout(expire,left);return;}
    extPending.delete(id);
    reject(Error(action==='PING'?'未检测到扩展。请安装或更新后刷新本页，使用 Chrome 或 Edge。':'扩展响应超时，请重试。'));
-  },timeout);
-  extPending.set(id,{resolve,reject,timer,context});
+  }
+  if(querying){
+   // A slow hotel checkout can consume the entire original batch allowance.
+   // Leave at least four minutes after progress, subject to a fixed upper bound.
+   // RESUME uses a new request id but progress retains the original query id.
+   request.queryId=context.queryId;
+   // A background tab can receive the reply before its overdue timer fires on wake.
+   request.resolve=result=>{
+    if(result?.status!=='cancelled'&&Date.now()>=limit)
+     reject(Error('本批查询耗时过长，未采用过期结果，请重新查价。'));
+    else resolve(result);
+   };
+   let lastIndex=-1;
+   request.progress=(index,total)=>{
+    if(total!==count||index<lastIndex||index>count||Date.now()>=limit)return false;
+    lastIndex=index;
+    deadline=Math.min(limit,Math.max(deadline,Date.now()+240000));
+    return true;
+   };
+  }
+  request.timer=setTimeout(expire,timeout);
+  extPending.set(id,request);
   window.postMessage({channel:'xingjian-query-v1',id,action,tasks},location.origin);
  });
 }
@@ -244,6 +272,8 @@ window.addEventListener('message',e=>{
  if(m?.channel==='xingjian-progress-v1'){
   if(autoQuoteGate?.state!=='pending'||!m.id||m.id!==autoQuoteGate.queryId)return;
   if(!Number.isInteger(m.index)||!Number.isInteger(m.total)||m.index<0||m.total<=0)return;
+  const pending=[...extPending.values()].find(p=>p.context===autoQuoteGate&&p.queryId===m.id);
+  if(!pending?.progress(m.index,m.total))return;
   const step=Math.min(m.index+1,m.total);
   const cursor=autoQuoteGate.cursor||0,all=autoQuoteGate.requested||[];
   const task=all[cursor+step-1];
@@ -258,7 +288,8 @@ window.addEventListener('message',e=>{
    for(const row of rows)row.removeAttribute('aria-current');
    rows[index]?.setAttribute('aria-current','step');
   }
-  $('extStatus').textContent=(autoQuoteGate.batchLabel||'')+m.message;return;
+  if(typeof m.message==='string'&&m.message.trim())$('extStatus').textContent=(autoQuoteGate.batchLabel||'')+m.message;
+  return;
  }
  if(m?.channel!=='xingjian-result-v1'||!extPending.has(m.id))return;
  const p=extPending.get(m.id);clearTimeout(p.timer);extPending.delete(m.id);
