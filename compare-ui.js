@@ -13,6 +13,7 @@ box.innerHTML=`<div class="cmp-head"><h3>核对各段机票和住宿</h3><span>1
 <div class="cmp-head"><label class="check"><input type="checkbox" id="cmpRefs">允许携程参考价参与计算</label>
 <div>请另行核对行李、到店税费和优惠资格</div></div>
 <div class="cmp-tools"><button type="button" id="cmpCtrip">查携程全程</button><button type="button" id="cmpRestore">恢复上次机酒报价</button></div>
+<p class="tip">缺价时默认再查一轮。可在「浏览器扩展」关闭补查，或加查早到、晚返的直飞航班。</p>
 <p id="cmpStatus" role="status" aria-live="polite"></p>
 <section class="cmp-summary" aria-label="核价进度">
  <div class="cmp-head"><strong id="cmpCount"></strong><span id="cmpDates"></span></div>

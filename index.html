@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f4f8fa">
-<meta name="description" content="选择城市和日期，比较机票和酒店价格，规划每天的游玩时间和交通路线。">
+<meta name="description" content="行间帮你在预算内安排多城旅行，一起比较机票、住宿、接驳和每天能用的时间，逐项核对费用。">
 <title>行间 · 假期行程优化</title>
 <link rel="stylesheet" href="leaflet.css?v=131218"><link rel="stylesheet" href="maplibre-gl.css?v=131218">
 <link rel="stylesheet" href="style.css?v=ui194">
-<link rel="stylesheet" href="intermodal.css?v=131218b"><link rel="stylesheet" href="decision-memory.css?v=131218b">
+<link rel="stylesheet" href="intermodal.css?v=131218b"><link rel="stylesheet" href="decision-memory.css?v=20261221a">
 </head>
 <body>
 <a class="skip-link" href="#step1">跳到行程设置</a>
@@ -86,8 +86,8 @@
 <main id="top">
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-text">
-      <h1 id="heroTitle">下一站，<em>去哪里</em>？</h1>
-      <p>选好城市和日期，比较机酒费用、交通耗时和游玩时间。</p>
+      <h1 id="heroTitle">假期，<em>怎么玩更值</em>？</h1>
+      <p>把几座城市的机票、住宿和接驳一起算，看看哪套安排能在预算内多玩几小时。</p>
       <div class="hero-actions">
         <a class="primary big" href="#step1">开始规划<svg class="ico"><use href="#ico-arrow"/></svg></a>
         <a class="big ghost" href="#step2" data-quote-jump><svg class="ico" aria-hidden="true"><use href="#ico-ticket"/></svg>机酒查价</a>
@@ -128,8 +128,16 @@
           <div class="three-col">
             <label>最早出发<input type="date" id="start"></label>
             <label>最晚返回<input type="date" id="end"></label>
-            <label>全程预算（元）<input id="budget" type="number" min="1" value="14000"></label>
+            <label>全程预算（元）<input id="budget" type="number" min="1" step="0.01" value="14000"></label>
           </div>
+          <div id="tripFocus" role="group" aria-label="优先考虑的旅行偏好">
+            <strong>这次更在意</strong>
+            <button type="button" data-focus="economy">少花钱</button>
+            <button type="button" data-focus="explore">多玩一会</button>
+            <button type="button" data-focus="fast">少赶路</button>
+            <button type="button" data-focus="easy">轻松出行</button>
+          </div>
+          <p id="focusNote" class="tip" aria-live="polite"></p>
 
         </div>
 
@@ -164,11 +172,14 @@
           <div class="group" id="tripHours">
             <h3><svg class="ico"><use href="#ico-clock"/></svg>作息与中转</h3>
             <div class="two">
-              <label>最早几点离开酒店<input id="leave" type="number" min="0" max="23" value="8"></label>
-              <label>最晚几点到达酒店<input id="arrive" type="number" min="1" max="24" value="22"></label>
+              <label>首日最早离家（选填）<input id="homeLeave" type="number" min="0" max="23" placeholder="同离店时间"></label>
+              <label>末日最晚到家（选填）<input id="homeArrive" type="number" min="1" max="24" placeholder="同回店时间"></label>
+              <label>每天最早离店<input id="leave" type="number" min="0" max="23" value="8"></label>
+              <label>每天最晚到店或回店<input id="arrive" type="number" min="1" max="24" value="22"></label>
               <label>每晚至少休息 (小时)<input id="rest" type="number" min="0" max="24" value="8"></label>
               <label>中转<select id="connections"><option value="0">只坐直飞</option><option value="1">最多一次</option><option value="2">最多两次</option></select></label>
             </div>
+            <p class="tip">按当地时间填写整点，24 表示当天午夜。首末日留空时沿用酒店作息。景点安排在 9 至 20 时内，同时遵守离店、回店和休息限制。</p>
             <p class="tip">携程扩展只采集直飞航班。中转上限对已提供的候选生效。</p>
           </div>
           <div class="group" id="tripLinks">
@@ -322,6 +333,10 @@
           <p class="tip">选择景点或自动计算机场接驳时，优先使用携程酒店坐标。缺少位置时，在线模式会向地图服务查询城市和酒店名。无法唯一匹配时，请修改关键词搜索或填写 WGS84 经纬度。相同城市、酒店编号和名称的报价共用位置，不会改动原始报价。</p>
           <div id="geoRows"></div>
         </details>
+        <section id="keptItems" hidden>
+          <strong>本次重算保留</strong><ul></ul>
+          <button type="button" id="clearKeep">解除全部固定</button>
+        </section>
         <div class="run-row">
           <label class="source-select">本次使用的价格<select id="priceSource"><option value="auto">自动选择</option><option value="compare">携程核价 · 已选报价</option><option value="snapshot">导入快照 / 手动录入 / 示例</option></select></label>
           <button class="primary big" id="run" type="button">生成参考行程 →</button>
@@ -329,6 +344,11 @@
         <button id="stopTransit" type="button" hidden>取消路线查询</button>
         <progress id="progress" aria-label="行程生成进度" value="0" max="1"></progress>
         <div id="status" role="status" aria-live="polite"></div>
+        <section id="budgetAdvice" aria-live="polite" hidden>
+          <h3></h3><p></p>
+          <button type="button" class="primary" id="tryBudget"></button>
+          <a href="#step2" data-quote-jump>保留预算，补查报价</a>
+        </section>
         <button id="fixSetting" type="button" hidden>定位需要修改的设置 ↑</button>
         <div id="missingQuotes" class="missing-quotes" hidden></div>
         <div id="gaSourceStatus" class="tip" aria-live="polite"></div>
@@ -354,6 +374,22 @@
             <dl id="costItems"></dl>
           </details>
         </section>
+        <section id="tripValue" aria-labelledby="valueHeading" hidden>
+          <div class="value-top">
+            <h3 id="valueHeading">方案对比</h3>
+            <label>对比方案<select id="compareWith"></select></label>
+          </div>
+          <div id="valueReadout" aria-live="polite">
+            <strong id="valueHeadline"></strong>
+            <p id="valueExplanation"></p>
+          </div>
+          <table aria-label="当前方案与备选方案的费用和时间"><thead></thead><tbody></tbody></table>
+          <details id="valueDetails"><summary>查看航班、住宿和计时依据</summary>
+            <div id="valueBreakdown"></div>
+            <p>在地时间从抵达本站算到下一程出发，含过夜和接驳，按各站当地时区加总。白天可用时间取每天 9 至 20 时，扣除休息、城际交通、接驳和已排的市内通勤与等候。净游玩只计排入日程的景点停留。</p>
+          </details>
+          <div class="value-bottom"><span id="valueNotice"></span><button type="button" id="switchPlan"></button></div>
+        </section>
         <div class="stats">
           <div><span>跨城交通时间</span><strong id="transport">—</strong></div>
           <div><span id="commuteLabel">市内通勤</span><strong id="commute">—</strong><small></small></div>
@@ -365,6 +401,12 @@
         <p id="pickPrompt" hidden><a href="#places">选择景点，计算游玩时间 →</a></p>
         <section class="card" id="planChoices">
           <div class="title"><h3>可选方案 <span id="planCount"></span></h3><button id="download" type="button" disabled>导出所选方案</button></div>
+          <details class="help" id="keepOptions" hidden>
+            <summary>固定部分交通和住宿，再算其余行程</summary>
+            <p>勾选想保留的班次或整段房型。只在本页生效，刷新即清除。报价变更后需重新选择，固定不会预订或锁价。</p>
+            <div id="keepList"></div>
+            <button type="button" id="applyKeep" class="primary">固定并重新规划</button>
+          </details>
           <details class="help" id="calculationNotes"><summary>计算依据与待核实项</summary><p id="qualityNote" role="status"></p></details>
           <button type="button" id="fixHotelLocation" hidden>核对酒店位置</button>
           <div id="shortcuts" aria-label="按偏好选择方案"></div>
@@ -443,11 +485,12 @@
     <a href="extension-privacy.html">隐私与数据</a>
   </footer>
 </main>
-<script src="international.js?v=131218"></script><script src="journey.js?v=r140"></script><script src="engine.js?v=r190"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=r140"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=ui194"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=r140"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=ui194"></script><script src="quote-ingest.js?v=r1902"></script><script src="quote-entry.js?v=r180"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=ui196"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=r180"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=ui191"></script>
-<script src="compare.js?v=r180"></script><script src="quote-paste.js?v=131218"></script><script src="compare-ui.js?v=r180"></script>
+<script src="international.js?v=131218"></script><script src="journey.js?v=r140"></script><script src="engine.js?v=20261221a"></script><script src="daily-aco.js?v=131218"></script><script src="moea.js?v=20261221a"></script><script src="query-plan.js?v=131218"></script><script src="region-spellings.js?v=131218"></script><script src="regions.js?v=131218"></script><script src="intercity-example.js?v=131218"></script><script src="app.js?v=20261221a"></script><script src="domestic.js?v=131218"></script><script src="transit.js?v=131218"></script><script src="routes.js?v=131218"></script><script src="airport-data.js?v=131218"></script><script src="airports.js?v=r140"></script><script src="rail-data.js?v=131218"></script><script src="rail-network.js?v=131218"></script><script src="mobility.js?v=131218"></script><script src="hours.js?v=131218"></script><script src="map-base.js?v=131218"></script><script src="pick-map.js?v=131218"></script><script src="picker.js?v=131218"></script><script src="preferences.js?v=ui194"></script><script src="quote-ingest.js?v=20261221a"></script><script src="quote-entry.js?v=r180"></script><script src="extension-compat.js?v=131218"></script><script src="extension-client.js?v=20261221a"></script><script src="vision-schema.js?v=131218"></script><script src="screenshot-estimates.js?v=r180"></script><script src="screenshot-inbox.js?v=131218"></script><script src="ui.js?v=ui191"></script>
+<script src="compare.js?v=r180"></script><script src="quote-paste.js?v=131218"></script><script src="compare-ui.js?v=20261221a"></script>
 <script src="journal.js?v=ui194"></script>
-<script src="route-history.js?v=r180"></script>
+<script src="route-history.js?v=20261221a"></script>
 <script src="intermodal.js?v=r140"></script>
-<script src="decision-memory.js?v=r180"></script>
+<script src="decision-memory.js?v=20261221a"></script>
+<script src="replan.js?v=20261221"></script>
 </body>
 </html>

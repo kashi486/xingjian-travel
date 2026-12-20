@@ -161,6 +161,10 @@
    for(const field of ['visitMinutes','waitMinutes','freeMinutes'])out[field]=v.stays.reduce((t,st)=>t+st[field],0);
   }
   out.f=OBJECTIVES.map(o=>o.key==="commute"&&!ctx.comparable?0:+(o.sense*out[o.key]).toFixed(9));
+  // 所有完整行程都已检查全程预算（含排程后的市内交通）。仅有这一项
+  // 违规时，单独记录本次搜索遇到的最低报价，不让它参与可行解档案。
+  if(!out.feasible&&out.cost>c.budget&&out.reasons.length===1&&out.cost<(ctx.overBudget?.v.cost??Infinity))
+   ctx.overBudget={g,v:out};
   return out;
  }
 
@@ -305,10 +309,10 @@
   return i+delta<0||i+delta>=n?Math.max(0,Math.min(n-1,i-delta)):i+delta;
  }
  // 全部可行评价参与档案更新。仅在输出时限制数量，截断不影响后续支配判断。
- function remember(archive,p){
+ function remember(archive,p,full=archive){
   if(!p.v.feasible)return;
   const f=p.v.f;
-  for(const q of archive){
+  for(const q of full){
    const a=q.v.f;
    if(a[0]<=f[0]&&a[1]<=f[1]&&a[2]<=f[2]&&a[3]<=f[3]&&a[4]<=f[4])return;
   }
@@ -461,6 +465,7 @@
    }
    extra=[];
    const saved=alg.archive?archive.slice():null;
+   if(o.keepArchive&&saved&&fe>=maxFE)ctx.finalArchive=saved;
    let shown=saved?null:output();
    yield {gen,fe,get front(){return shown??=represent(saved,N);},population:pop(),archiveSize:saved?.length};
    if(fe>=maxFE)break;
@@ -476,25 +481,68 @@
   return last;
  }
 
+ function budgetSuggestion(candidate,c,plans){
+  if(plans.length||!candidate||c.positionNotice)return null;
+  const {g,v}=candidate;
+  // Mobility 只为可行方案做出发时刻复核，不能把待复核的班次视为已能衔接。
+  if(c.routing?.source==='regional'&&v.stays.some(st=>
+   ['柏林 BVG','瑞士公共交通'].includes(c.routing.tables?.[st.city]?.source)&&
+   st.schedule?.days.some(d=>d.legs.some(l=>l.minutes&&l.edge))))return null;
+  const budget=c.budget,cost=v.cost,cents=Math.round(budget*100);
+  if(cents/100!==budget)return null;
+  return {budget,cost,gap:(Math.round(cost*100)-cents)/100,g,v};
+ }
+ // 只接受覆盖当前所有站点的选择编号。按新快照重新解码，不接收旧金额或评分。
+ function readBudgetSeed(g,c){
+  if(!g||c.positionNotice)return null;
+  const ids=Object.keys(c.cities),index=x=>Number.isSafeInteger(x)&&x>=0;
+  if(!Array.isArray(g.route)||g.route.length!==ids.length||!ids.every(id=>g.route.includes(id))||
+    !Array.isArray(g.flight)||g.flight.length!==ids.length+1||
+    !index(g.offset)||g.offset>c.flex||!g.nights||!g.hotel)return null;
+  const flight=Array.from(g.flight);
+  if(!flight.every(index))return null;
+  for(const id of ids){
+   const n=g.nights[id],rule=c.cities[id];
+   if(!index(n)||n<rule.min||n>rule.max||!index(g.hotel[id]))return null;
+  }
+  const select=field=>Object.fromEntries(ids.map(id=>[id,g[field][id]]));
+  const seed={route:g.route.slice(),flight,hotel:select('hotel'),nights:select('nights'),offset:g.offset};
+  if(c.dateOptions){
+   if(!index(g.dateIndex)||!c.dateOptions[g.dateIndex])return null;
+   seed.dateIndex=g.dateIndex;
+  }else if(g.dateIndex!==undefined)return null;
+  return seed;
+ }
  // 网页入口：与 TravelGA.optimize 返回相同结构，额外附带目标说明与算法名。
  async function optimize(snapshot,c,progress=()=>{}){
   TravelGA.checkConfig(snapshot,c);
+  const g=readBudgetSeed(c.budgetSeed,c),budgetSeedEvaluations=g?1:0;
+  if(c.budgetSeed!==undefined){c={...c};delete c.budgetSeed;}
   const s=attachGeo(snapshot),ctx=context(s,c);
+  // 复核在搜索结束后独立执行，不消耗种群名额、随机序列或迭代的评价次数。
   if(c.mode==='single'){
-   const result=await TravelGA.optimize(s,c,progress,g=>evaluate(g,s,c,ctx));
-   return {...result,comparable:ctx.comparable,plans:result.plans.slice(0,1)};
+   const result=await TravelGA.optimize(s,c,progress,g=>evaluate(g,s,c,ctx)),plans=result.plans.slice(0,1);
+   if(g){
+    const v=evaluate(g,s,c,ctx),best=plans[0]?.v;
+    if(v.feasible&&(!best||v.cost<best.cost||v.cost===best.cost&&paretoDominates(v.f,best.f)))plans[0]={g,v};
+   }
+   return {...result,plans,diagnostics:plans.length?[]:result.diagnostics,budgetSeedEvaluations,
+    budgetSuggestion:budgetSuggestion(ctx.overBudget,c,plans),comparable:ctx.comparable};
   }
   const algorithm=c.mode==='nsga2'?'nsga2':'travel';
   const maxFE=c.population*c.generations,history=[];
   let last=null,steps=0;
-  for(const step of search(s,c,{algorithm,ctx,N:c.population,maxFE,seed:c.seed})){
+  for(const step of search(s,c,{algorithm,ctx,N:c.population,maxFE,seed:c.seed,keepArchive:!!g})){
    last=step;
    history.push({generation:step.gen,best:step.front.length?Math.min(...step.front.map(p=>p.v.cost)):null,feasible:step.population.filter(p=>p.v.feasible).length});
    if(++steps%5===0){progress(Math.min(1,step.fe/maxFE));await new Promise(r=>setTimeout(r,0));}
   }
-  const plans=last.front.slice().sort((a,b)=>a.v.cost-b.v.cost||a.v.transport-b.v.transport);
+  const plans=last.front.slice();
+  // 即使最终列表经过截取，被完整档案支配的原组合也不应重新进入列表。
+  if(g)remember(plans,{g,v:evaluate(g,s,c,ctx)},ctx.finalArchive);
+  plans.sort((a,b)=>a.v.cost-b.v.cost||a.v.transport-b.v.transport);
   const failed=last.population.slice().sort((a,b)=>a.v.cv-b.v.cv)[0];
-  return {plans,history,evaluations:last.fe,diagnostics:failed?failed.v.reasons:[],config:c,source:snapshot.source,capturedAt:snapshot.capturedAt,seed:c.seed,
+  return {plans,history,budgetSeedEvaluations,budgetSuggestion:budgetSuggestion(ctx.overBudget,c,plans),evaluations:last.fe,diagnostics:!plans.length&&failed?failed.v.reasons:[],config:c,source:snapshot.source,capturedAt:snapshot.capturedAt,seed:c.seed,
    algorithm,algorithmLabel:ALGORITHMS[algorithm].label,comparable:ctx.comparable,archiveSize:last.archiveSize,objectives:ctx.comparable?OBJECTIVES:OBJECTIVES.filter(o=>o.key!=='commute').map(o=>o.key==='play'?{...o,label:'可用时段'}:o),commuteKnown:plans.every(p=>p.v.commuteKnown)};
  }
 

@@ -170,7 +170,8 @@ const TravelGA=(()=>{
    const target=leg<g.route.length?g.route[leg]:c.home;
    const fromName=lookup[current].name,toName=lookup[target].name;
    const abroad=!!(world.city(fromName)||world.city(toName));
-   const departDate=date(now), earliest=leg===0?stamp(departDate,c.leave):now;
+   const departDate=date(now), earliest=leg===0?stamp(departDate,c.homeLeave??c.leave):now;
+   const latestHour=target===c.home?(c.homeArrive??c.arrive):c.arrive;
    const schedule=scheduleFor(s,cache,current,target,departDate,abroad,c.connections);
    const origin=transfers?endpoint(originHotel):null;
    const destinations=transfers?[...schedule.arrivals.keys()].map(day=>{
@@ -181,7 +182,7 @@ const TravelGA=(()=>{
    // Separate windows for each actual pair of endpoints, not for each of
    // the many integer genes that can select the same pair.
    const expectedDay=option?.arrivalDates[target];
-   const windowKey=JSON.stringify([earliest,origin,destinations,expectedDay]);
+   const windowKey=JSON.stringify([earliest,latestHour,origin,destinations,expectedDay]);
    let group=schedule.windows.get(windowKey);
    if(!group){
     group={candidates:[]};
@@ -210,7 +211,7 @@ const TravelGA=(()=>{
       const startRide=afterHours(toName,arr,exitMinutes/60);
       if((out>0&&!journey.windowOK(c.journey,leave))||(inbound>0&&!journey.windowOK(c.journey,startRide))){group.serviceWindow=true;continue;}
      }
-     if(!(leave>=earliest&&reach<=stamp(day,c.arrive)))continue;
+     if(!(leave>=earliest&&reach<=stamp(day,latestHour)))continue;
      if(abroad||transfers||surface||c.journey){
       if(target===c.home){
        if(reach>stamp(c.end,24))continue;
@@ -229,7 +230,7 @@ const TravelGA=(()=>{
     if(group.serviceWindow)return fail(`${fromName}→${toName} ${departDate}：机场接驳出发时间不在设定的首末班范围内`);
     if(group.unavailable)return fail(`${fromName}→${toName} ${departDate}：机场接驳不可达或时间无法衔接`);
     if(group.noHotel)return fail(`${toName}：没有覆盖全部住宿夜晚的同一家酒店报价`);
-    return fail(`${fromName}→${toName} ${departDate}：无符合离店、中转及到达时间限制的航班或车次，请核对提前到站及出站余量`);
+    return fail(`${fromName}→${toName} ${departDate}：无符合条件的航班或车次。最早 ${clock(earliest).slice(11)} ${leg===0?'离家':'离店'}，最晚 ${String(latestHour).padStart(2,'0')}:00 ${target===c.home?'到家':'到店'}，请核对接驳、提前到站和出站时间。`);
    }
    const f=candidates[g.flight[leg]%candidates.length];
    const {leave,reach}=f;
@@ -278,16 +279,17 @@ const TravelGA=(()=>{
     hotelProvenance:hotel.provenance??null,hotelPrice:hotel.price,hotelId:hotel.id??null,hotelLat:Number.isFinite(hotel.lat)?hotel.lat:null,hotelLon:Number.isFinite(hotel.lon)?hotel.lon:null,minPlay:rule.play});
    current=target;now=ready;
   }
-  // Effective free time: overlap with 09:00—20:00, bounded by hotel arrival and next hotel departure.
+  // Apply the same hotel hours to free time and daily sightseeing.
+  const playStart=Math.max(9,c.leave),playEnd=Math.min(20,c.arrive);
   for(let i=0;i<stays.length;i++){
    const st=stays[i],leave=Date.parse(legs[i+1].leave.replace(' ','T')+'Z');let hours=0;
-   if(world.city(st.name))st.playWindows=[];
+   if(world.city(st.name)||playStart>9||playEnd<20)st.playWindows=[];
    for(let d=stamp(date(st.arrival),0);d<=leave;d+=DAY){
     const firstDay=stamp(date(st.arrival),0);
     const sleep=Math.max(d-H,d===firstDay+DAY?Math.max(st.arrival,firstDay+15*H):0);
     const restEnd=d>firstDay?afterHours(st.name,sleep,c.rest):st.arrival;
     if(!Number.isFinite(restEnd))return fail(st.name+'：休息时间落在当地时钟切换时段，请调整时间。');
-    const start=Math.max(st.arrival,d+9*H,restEnd), end=Math.min(leave,d+20*H);
+    const start=Math.max(st.arrival,d+playStart*H,restEnd), end=Math.min(leave,d+playEnd*H);
     if(st.playWindows){
      const hi=Math.floor(end/60000)*60000,lo=Math.min(Math.ceil(start/60000)*60000,hi);
      st.playWindows.push({date:date(d),start:clock(lo).slice(11),end:clock(hi).slice(11)});
@@ -316,6 +318,8 @@ const TravelGA=(()=>{
  }
  function checkConfig(s,c){
   journey.check(c.journey);
+  if(c.homeLeave!=null&&(!Number.isInteger(c.homeLeave)||c.homeLeave<0||c.homeLeave>23))throw Error('首日最早离家时间应为 0–23 的整数');
+  if(c.homeArrive!=null&&(!Number.isInteger(c.homeArrive)||c.homeArrive<1||c.homeArrive>24))throw Error('末日最晚到家时间应为 1–24 的整数');
   validate(s);const ids=Object.keys(c.cities);if(!ids.length||ids.includes(c.home)||!s.cities.some(x=>x.id===c.home)||ids.some(id=>!s.cities.some(x=>x.id===id)))throw Error('请选择有效且不同于出发地的目的地');
   if(c.end<c.start||!Number.isFinite(stamp(c.start,0))||!Number.isFinite(stamp(c.end,0))||stamp(c.end,0)-stamp(c.start,0)>60*DAY)throw Error('假期需为有效日期且不超过60天');
   for(const r of Object.values(c.cities)){

@@ -178,6 +178,7 @@ function startPreset(home,first,second,title){
  if((snapshot.mode!=='demo'||$('visitRows').children.length)&&
     !confirm(`将填入 ${home} → ${first} → ${second} → ${home}，并清空当前选点。已保存的报价仍可恢复。继续吗？`))return;
  const today=TravelWorld.localStamp(home).toISOString().slice(0,10);
+ window.TripKeep?.clear();
  const start=$('start').value>today?$('start').value:addDays(today,30);
  const cities=TravelWorld.markCities([{id:'HOME',name:home,x:12,y:16},{id:'A',name:first,x:58,y:33},{id:'B',name:second,x:83,y:20}]);
  $('start').value=start;$('end').value=addDays(start,6);
@@ -195,6 +196,22 @@ function startPreset(home,first,second,title){
 $('japanRoute').onclick=startJapan;
 $('worldRoute').onclick=startWorld;
 $('start').addEventListener('change',worldHint);
+function quoteTime(p){
+ const t=Date.parse(p?.capturedAt);
+ if(!Number.isFinite(t))return '';
+ const label=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(t);
+ return '报价记录 '+esc(label)+'（北京时间） · ';
+}
+function fareProof(leg,pricing){
+ if(pricing.mode==='demo')return '';
+ const p=leg.provenance,f=p?.evidence?.fees;
+ const services=Array.isArray(f?.services)?f.services:[];
+ const fees=[f?.adult,f?.airport,f?.fuel,...services.map(x=>x?.price)];
+ const agrees=fees.every(x=>Number.isFinite(x)&&x>=0)&&fees.reduce((n,x)=>n+Math.round(x*100),0)===Math.round(leg.price*100);
+ const bill=agrees?'票价已含 '+['成人票 ¥'+f.adult,...services.map(x=>esc(x.name||'服务')+' ¥'+x.price),
+  '机建 ¥'+f.airport,'燃油费 ¥'+f.fuel].join('、')+'。<br>':'';
+ return '<div class="fare-proof">'+bill+quoteTime(p)+(p?.userConfirmed?'请按所录条件复核退改规则':'退改规则待核对')+'。</div>';
+}
 // Display the supplier's local times verbatim, including a different arrival day.
 function legCard(leg,names,pricing,missing,index){
  const ground=TravelJourney.ground(leg),mode=ground?TravelJourney.names[leg.mode]:'航班';
@@ -225,6 +242,7 @@ function legCard(leg,names,pricing,missing,index){
    ${endpoint(leg.arrival,names[leg.to],ground?leg.destinationStation:info?.destinationAirport,leg.arrivalZone)}
   </div>
   <div class="itinerary-detail flight-identity">${esc(mode)}${ground?'班次':'号'}：${esc(leg.number?.trim()||leg.service||missing)}<br>${ground?'运营方':'航空公司'}：${esc(leg.airline?.trim()||missing)}</div>
+  ${fareProof(leg,pricing)}
   <details class="transfer-details"><summary>门到门 ${spanText(leg.doorHours*60)} · 接驳明细</summary>
    <div>离店/出门 ${esc(leg.leave)} → 到店/到家 ${esc(leg.reach)}${transferText(leg)}</div>
   </details>
@@ -236,6 +254,7 @@ function stayCard(s,leg,pricing,estimate,missing,index){
   estimate&&p?.unitPrice!=null&&p.priceUnit!=='stay_total'?'每晚 ¥'+p.unitPrice+' × '+s.nights+' 晚':
   pricing.automatic?'含税总价':'';
  const bill=hotelPaymentText(s)||'整段住宿'+(p?.estimated?estimate:'')+' ¥'+esc(s.hotelPrice)+(rate?'（'+esc(rate)+'）':'');
+ const link=pricing.mode!=='demo'&&window.DecisionMemory?.hotelLink(s);
  const city=s.cityFares;
  const fares=city?' · 市内交通'+(city.paid||!city.unknown?' 已计 ¥'+city.paid:'')+
   (city.estimated?'（含 '+city.estimated+' 段估算）':'')+
@@ -247,6 +266,9 @@ function stayCard(s,leg,pricing,estimate,missing,index){
   </header>
   <div class="itinerary-detail hotel-identity">酒店全名：${esc(s.hotel||missing)}${pricing.mode==='demo'?'（演示名称，非真实酒店）':''}<br>房型：${esc(s.roomType||missing)}</div>
   <div class="stay-payment">${bill}</div>
+  ${pricing.mode==='demo'?'':'<div class="hotel-proof">'+
+    (link?'<a href="'+esc(link)+'" rel="noopener noreferrer" target="_blank">在携程查看酒店</a> · ':'')+
+    quoteTime(p)+(p?.userConfirmed?'请按所录房型核对取消条款':'取消政策待核对')+'，预订前请确认库存。</div>'}
   <div class="stay-summary">
    <p>${stayTimes(s)}</p>
    <p>预计当地支出 ¥${s.expectedLocalSpend}（按设置）${fares}</p>
@@ -329,7 +351,19 @@ function clearEstimateBadge(){
  delete badge.dataset.previous;delete badge.dataset.runLabel;delete source.dataset.previous;
 }
 function invalidate(){if(busy)return;if(result?.plans?.length)$('status').textContent='';window.dispatchEvent(new Event('travel-plan-cleared'));clearEstimateBadge();$('viewResult').hidden=true;cancelAnimationFrame(animation);result=null;$('plans').replaceChildren();$('timeline').className='empty';$('timeline').textContent='输入已更新，请重新搜索。';for(const id of ['cost','transport','budgetPressure','commute','play','fatigue'])$(id).textContent='—';$('animate').disabled=$('download').disabled=true;$('evaluation').textContent='尚未运行';$('progress').value=0;drawMap();drawCharts();}
-function config(){collect();let c={home:$('home').value,start:$('start').value,end:$('end').value,mode:$('mode').value,cities:{},flex:Math.max(...stations.map(s=>s.flex))};for(const key of ['budget','leave','arrive','rest','connections','ground','buffer','population','generations','seed'])c[key]=Number($(key).value);for(const st of stations){const nights=(Date.parse(st.departureDate)-Date.parse(st.arrivalDate))/86400000;c.cities[st.id]={...st,min:nights,max:nights};}c.journey=TravelJourney.read();return travelPreferences(c);}
+function config(){
+ collect();
+ const c={home:$('home').value,start:$('start').value,end:$('end').value,mode:$('mode').value,cities:{},flex:Math.max(...stations.map(s=>s.flex))};
+ for(const key of ['budget','leave','arrive','rest','connections','ground','buffer','population','generations','seed'])c[key]=Number($(key).value);
+ c.homeLeave=$('homeLeave').value===''?c.leave:$('homeLeave').valueAsNumber;
+ c.homeArrive=$('homeArrive').value===''?c.arrive:$('homeArrive').valueAsNumber;
+ for(const st of stations){
+  const nights=(Date.parse(st.departureDate)-Date.parse(st.arrivalDate))/86400000;
+  c.cities[st.id]={...st,min:nights,max:nights};
+ }
+ c.journey=TravelJourney.read();
+ return travelPreferences(c);
+}
 function canvas(id){const el=$(id),w=el.clientWidth,h=Number(el.dataset.logicalHeight||el.getAttribute('height')),dpr=devicePixelRatio||1;el.dataset.logicalHeight=String(h);el.style.height=h+'px';el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);const ctx=el.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);return {ctx,w,h};}
 function drawMap(position=null){const {ctx,w,h}=canvas('map'),cities=(result?.pricing||snapshot).cities.filter(c=>c.id===$('home').value||stations.some(s=>s.id===c.id));const xs=cities.map(c=>c.x),ys=cities.map(c=>c.y);const minx=Math.min(...xs),miny=Math.min(...ys),sx=Math.max(...xs)-minx||1,sy=Math.max(...ys)-miny||1;const xy=c=>[45+(c.x-minx)/sx*(w-90),40+(c.y-miny)/sy*(h-80)],lookup=Object.fromEntries(cities.map(c=>[c.id,c]));let nodes=[];
  if(result&&result.plans.length){const p=result.plans[selected];nodes=[result.config.home,...p.g.route,result.config.home].map(id=>lookup[id]);ctx.strokeStyle='#c5584f';ctx.lineWidth=2;ctx.beginPath();nodes.forEach((c,i)=>{const [x,y]=xy(c);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
@@ -546,7 +580,9 @@ function tripProblem(){
  }
  }
  // 高级设置
- const checks=[['leave',0,23,true,'最早几点离开酒店'],['arrive',1,24,true,'最晚几点到达酒店'],['rest',0,24,false,'每晚至少休息'],['ground',0,24,false,'去机场单程'],['buffer',0,24,false,'起飞前提前到'],['population',10,100,true,'种群规模'],['generations',1,150,true,'迭代代数']];
+ if(!$('homeLeave').validity.valid)return advanced($('homeLeave'),'首日最早离家时间请填 0–23 的整数，或留空沿用离店时间。');
+ if(!$('homeArrive').validity.valid)return advanced($('homeArrive'),'末日最晚到家时间请填 1–24 的整数，或留空沿用回店时间。');
+ const checks=[['leave',0,23,true,'每天最早离店'],['arrive',1,24,true,'每天最晚到店或回店'],['rest',0,24,false,'每晚至少休息'],['ground',0,24,false,'去机场单程'],['buffer',0,24,false,'起飞前提前到'],['population',10,100,true,'种群规模'],['generations',1,150,true,'迭代代数']];
  for(const [id,min,max,int,name] of checks){const v=num(id);if(!Number.isFinite(v)||v<min||v>max||(int&&!Number.isInteger(v)))return advanced($(id),`高级设置里的“${name}”需要是 ${min}–${max} 之间的${int?'整数':'数字'}。`);}
  for(const id of ['domesticExit','borderExit','changeMinutes','linkFare','bagFare','rideFare']){
   const el=$(id);
@@ -556,7 +592,38 @@ function tripProblem(){
  return '';
 }
 for(const type of ['input','change'])document.addEventListener(type,e=>{if(e.target.getAttribute?.('aria-invalid'))e.target.removeAttribute('aria-invalid');},true);
-$('run').onclick=async()=>{if(busy)return;clearEstimateBadge();busy=true;const controls=[...document.querySelectorAll('input,select,button')];controls.forEach(e=>e.disabled=true);$('status').className='';$('viewResult').hidden=true;$('status').textContent='正在搜索可行行程…';$('progress').value=0;cancelAnimationFrame(animation);let quoteContext,submitted=false;try{
+function showBudgetAdvice(advice,pricing){
+ if(!advice)return;
+ const {gap,cost,budget,v,g}=advice,box=$('budgetAdvice');
+ const amount=n=>'¥'+n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const route=v.stays.map(s=>s.name+' '+s.nights+' 晚').join('、');
+ box.querySelector('h3').textContent='还差 '+amount(gap)+' 可覆盖本次找到的最低费用';
+ const fees=pendingTravelFees(v);
+ const type=pricing.mode==='demo'?'示例费用':pricing.estimated?'参考费用':'预计费用';
+ box.querySelector('p').textContent=route+'，'+type+' '+amount(cost)+'，只有全程预算超限。'+
+  (v.lodgingTaxBudget?'已含住宿税预留 '+amount(v.lodgingTaxBudget)+'。':'')+fees.notice+
+  (pricing.estimated?'税费和优惠资格请在预订前核实。':'');
+ const action=$('tryBudget');
+ action.textContent='改为 '+amount(cost)+' 并重算';
+ action.onclick=()=>{
+  if(busy||box.hidden||$('budget').valueAsNumber!==budget)return;
+  $('budget').value=String(cost);
+  $('budget').dispatchEvent(new Event('input',{bubbles:true}));
+  return generatePlan(g);
+ };
+ box.hidden=false;
+}
+function hideBudgetAdvice(){
+ $('budgetAdvice').hidden=true;
+ $('tryBudget').onclick=null;
+}
+window.addEventListener('travel-plan-cleared',hideBudgetAdvice);
+window.addEventListener('travel-quote-updated',hideBudgetAdvice);
+$('run').onclick=()=>generatePlan();
+async function generatePlan(budgetSeed){
+ if(busy)return;
+ hideBudgetAdvice();
+ clearEstimateBadge();busy=true;const controls=[...document.querySelectorAll('input,select,button')];controls.forEach(e=>e.disabled=true);$('status').className='';$('viewResult').hidden=true;$('status').textContent='正在搜索可行行程…';$('progress').value=0;cancelAnimationFrame(animation);let quoteContext,submitted=false;try{
 const problem=tripProblem();if(problem)throw Error(problem);
 const version=typeof quoteRevision==='number'?quoteRevision:0;
 let pricing,sourceKind;
@@ -564,6 +631,7 @@ if(typeof preparePricingRun==='function'){
  quoteContext=inspectPricing();({pricing,source:sourceKind}=(typeof flexPricingRun==='function'&&flexPricingRun(quoteContext))||preparePricingRun(quoteContext));
 }else{if(typeof assertAutoQuotes==='function')assertAutoQuotes();prepareSnapshot();pricing=snapshot;}
 const estimates=sourceKind==='estimate',runConfig=config(),start=performance.now();
+if(budgetSeed)runConfig.budgetSeed=budgetSeed;
 if(typeof applyFlexDates==='function')applyFlexDates(pricing,runConfig);
 if(typeof activeQuotes==='function')pricing=activeQuotes(pricing);
 // Comparison already includes only tickets in fully priced date combinations.
@@ -571,6 +639,7 @@ if(!pricing.comparison&&window.TravelIntermodal?.active().length){
  if(pricing.mode==='demo')throw Error('车票不能与演示价格混用。请先查询或录入本次行程的实际住宿报价。');
  pricing=TravelIntermodal.merge(pricing);
 }
+if(window.TripKeep)pricing=TripKeep.apply(pricing,runConfig);
 pricing=Picker.applyBases(withLocations(pricing),runConfig);
 if(runConfig.freeRoute&&pricing.automatic)throw Error('自动报价只含指定顺序。自由排序请使用示例或覆盖多条路线的导入快照。');
 pricing=await resolveHotelLocations(pricing,runConfig,msg=>$('status').textContent=msg);
@@ -580,7 +649,13 @@ $('status').textContent='正在比较机票、酒店与每日安排…';
 if(!pricing.fixture)window.dispatchEvent(new Event('travel-route-used'));
 result=await TravelMobility.optimize(pricing,runConfig,x=>$('progress').value=x,msg=>$('status').textContent=msg);
 if(quoteContext && version!==quoteRevision){submitted=false;quoteContext=inspectPricing();throw Error('输入已更新，请重新生成行程。');}
-result.pricing=pricing;if(result.plans.length)await window.DecisionMemory?.prepare(result);if(quoteContext&&version!==quoteRevision)throw Error('报价已更新，请重新生成行程。');result.elapsedMs=performance.now()-start;$('progress').value=1;$('evaluation').textContent=`${result.algorithmLabel?result.algorithmLabel+' · ':''}${result.evaluations} 次评价 · ${result.elapsedMs.toFixed(0)} ms`;if(result.plans.length){$('status').textContent=(runConfig.positionNotice||'')+`找到 ${result.plans.length} 个${runConfig.positionNotice?'机酒参考方案':'可行候选'}。${pricing.comparison?(pricing.estimated?'本次包含携程参考价，预订前请核对含税总价、行李和优惠资格。':'已按核对的报价计算，预订前请确认库存和优惠资格。'):pricing.checkoutReference?quoteStatus(pricing):pricing.internationalFare?(pricing.estimated?'机酒含参考价，住宿税、优惠资格及行李需核对。':'已核对直飞套餐和整段住宿含税总价，行李与库存需另核。'):estimates?'按携程截图起价估算，税费、附加费及实际房价待核对。':'结果限于当前快照与搜索预算。'}`;choose(0);$('viewResult').hidden=false;revealResult();}else{const diagnostics=result.diagnostics;invalidateResult();$('status').className='error';$('status').textContent='本次搜索未找到可行行程，不代表数学上无解。\n可参考候选失败原因：\n'+diagnostics.join('\n');}}catch(e){if(!submitted&&typeof reportPrices==='function')reportPrices(quoteContext,'blocked','',null,e.message);result=null;invalidateResult();$('status').className='error';$('status').textContent=e.message;}finally{busy=false;controls.forEach(e=>e.disabled=e.dataset.locked==='true');$('animate').disabled=$('download').disabled=!result?.plans.length;}};
+result.pricing=pricing;if(result.plans.length)await window.DecisionMemory?.prepare(result);if(quoteContext&&version!==quoteRevision)throw Error('报价已更新，请重新生成行程。');result.elapsedMs=performance.now()-start;$('progress').value=1;$('evaluation').textContent=`${result.algorithmLabel?result.algorithmLabel+' · ':''}${result.evaluations} 次评价${result.budgetSeedEvaluations?' + 1 次复核':''} · ${result.elapsedMs.toFixed(0)} ms`;if(result.plans.length){$('status').textContent=(runConfig.positionNotice||'')+`找到 ${result.plans.length} 个${runConfig.positionNotice?'机酒参考方案':'可行候选'}。${pricing.comparison?(pricing.estimated?'本次包含携程参考价，预订前请核对含税总价、行李和优惠资格。':'已按核对的报价计算，预订前请确认库存和优惠资格。'):pricing.checkoutReference?quoteStatus(pricing):pricing.internationalFare?(pricing.estimated?'机酒含参考价，住宿税、优惠资格及行李需核对。':'已核对直飞套餐和整段住宿含税总价，行李与库存需另核。'):estimates?'按携程截图起价估算，税费、附加费及实际房价待核对。':'结果限于当前快照与搜索预算。'}`;choose(0);$('viewResult').hidden=false;revealResult();}else{
+ const {diagnostics,budgetSuggestion}=result;
+ invalidateResult();
+ $('status').className='error';$('status').textContent=budgetSuggestion?'现有预算内未找到可行行程。':'本次搜索未找到可行行程，不代表数学上无解。\n可参考候选失败原因：\n'+diagnostics.join('\n');
+ showBudgetAdvice(budgetSuggestion,pricing);
+}
+}catch(e){if(!submitted&&typeof reportPrices==='function')reportPrices(quoteContext,'blocked','',null,e.message);result=null;invalidateResult();$('status').className='error';$('status').textContent=e.message;}finally{busy=false;controls.forEach(e=>e.disabled=e.dataset.locked==='true');$('animate').disabled=$('download').disabled=!result?.plans.length;}}
 function invalidateResult(){result=null;window.dispatchEvent(new Event('travel-plan-cleared'));$('viewResult').hidden=true;$('plans').replaceChildren();$('timeline').className='empty';$('timeline').textContent='没有可展示的可行行程。';for(const id of ['cost','transport','budgetPressure','commute','play','fatigue'])$(id).textContent='—';drawMap();drawCharts();}
 $('home').onchange=()=>{const home=snapshot.cities.find(c=>c.id===$('home').value);$('homeName').value=home.name;homeRegion();stations=snapshot.cities.filter(c=>c.id!==home.id).slice(0,2).map((c,i)=>station(c.id,c.name,i));rules();invalidate();};
 $('addCity').onclick=()=>{if(busy)return;collect();if(!$('start').value||stations.some(s=>!s.arrivalDate||!s.departureDate)){ $('status').textContent='请先补齐现有日期，再添加城市。';return;}if(stations.length>=8)return;let c;
@@ -630,6 +705,7 @@ $('loadIntercityExample').onclick=async()=>{
  const fixture=exampleTrip($('start').value||new Date().toISOString().slice(0,10));
  const c=fixture.config;
  for(const key of ['start','end','mode','budget','leave','arrive','rest','ground','buffer','connections','population','generations','seed'])$(key).value=c[key];
+ for(const key of ['homeLeave','homeArrive'])$(key).value=c[key]??'';
  Picker.reset();snapshot=fixture.snapshot;setup();stations=[{id:'A',...c.cities.A}];rules();invalidate();
  $('priceSource').value='snapshot';
  await $('run').onclick();

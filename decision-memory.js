@@ -29,11 +29,42 @@
   }
   return total;
  }
+ // Each destination runs from arrival to the next departure in its own time zone.
+ const world=typeof module==='object'?require('./international.js'):root.TravelWorld;
+ function tripValue(v){
+  const local=(city,stamp)=>world.instant(city,Date.parse(String(stamp).replace(' ','T')+'Z'));
+  const stays=v.stays||[],legs=v.legs||[];
+  const intervals=stays.map((s,i)=>(local(s.name,legs[i+1]?.departure)-local(s.name,legs[i]?.arrival))/60000);
+  const stay=intervals.length&&intervals.every(t=>number(t)&&t>=0)?Math.round(intervals.reduce((a,b)=>a+b,0)):null;
+  const scheduled=hasCommute(v)&&number(v.visitMinutes);
+  return {cost:v.cost,stay,
+   day:number(v.availablePlay)?Math.max(0,minutes(v.availablePlay-(scheduled?v.commute:0))-(scheduled?v.waitMinutes||0:0)):null,
+   visits:scheduled?v.visitMinutes:null,
+   early:legs.filter(f=>/ 0[0-7]:\d\d$/.test(f.leave)).length};
+ }
+ function contrast(a,b){
+  const cost=(Math.round(b.cost*100)-Math.round(a.cost*100))/100;
+  const diff=k=>number(a[k])&&number(b[k])?b[k]-a[k]:null;
+  const day=diff('day');
+  return {cost,day,stay:diff('stay'),visits:diff('visits'),early:diff('early'),
+   perHour:day*cost>0?Math.round(cost*6000/day)/100:null};
+ }
+ function hotelLink(s){
+  const p=s.hotelProvenance,id=String(s.hotelId);
+  if(p?.provider!=='携程'||!/^\d{1,16}$/.test(id))return null;
+  try{
+   const u=new URL(p.sourceUrl);
+   if(u.origin==='https://hotels.ctrip.com'&&u.pathname==='/hotels/detail/'&&u.searchParams.get('hotelId')===id)
+    return 'https://hotels.ctrip.com/hotels/'+id+'.html';
+  }catch{}
+  return null;
+ }
  function metrics(v,full){
   const legs=v.legs||[],days=(v.stays||[]).flatMap(s=>s.schedule?.days||[]);
   return {cost:v.cost,travel:minutes(v.transport+(full?v.commute:0)),
    commute:full?minutes(v.commute):null,
-   play:full&&number(v.visitMinutes)?-v.visitMinutes:null,fatigue:v.fatigue,
+   play:full&&number(v.visitMinutes)?-v.visitMinutes:
+    !full&&number(v.availablePlay)?-minutes(v.availablePlay):null,fatigue:v.fatigue,
    early:early(legs),changes:legs.reduce((a,f)=>a+f.connections,0),
    pace:full&&days.length?Math.max(...days.map(d=>d.nodes?.length||0)):null};
  }
@@ -184,7 +215,7 @@
   if(!plans.every(p=>number(ratios.get(p))))return plans.slice();
   return plans.slice().sort((a,b)=>ratios.get(b)-ratios.get(a));
  }
- const api={preference,weights,rank,difference,observation,previous,merge,byDiscount};
+ const api={preference,weights,rank,difference,observation,previous,merge,byDiscount,tripValue,contrast,hotelLink};
  if(typeof module==='object'&&module.exports){module.exports=api;return}
 
  // UI and local storage. Neither the learning samples nor the price records contain
@@ -240,7 +271,111 @@
    x.times.length>0&&x.times.length<=17&&x.times.every(t=>Number.isInteger(t)&&t>0&&t<=Date.now()+60000))
    .map(({id,kind,cents,times})=>({id,kind,cents,times}));
  }
+ // Share one source of truth with history, ranking and the advanced controls.
+ find('tripFocus').onclick=e=>{
+  const target=e.target.closest('[data-focus]');
+  if(!target||busy)return;
+  const select=find('decisionProfile');
+  select.value=target.dataset.focus===opts.profile?'adaptive':target.dataset.focus;
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ const focusText={
+  adaptive:'可选一项调整多目标方案的排序，预算和作息限制保持不变。',
+  explore:'优先比较景点停留时间。未选景点时，按白天可用时间比较。',
+  economy:'优先考虑整趟旅行的预计费用，包括已计价的交通和住宿。',
+  easy:'优先减少早起、换乘和连续赶路，放慢每天的游览节奏。',
+  fast:'优先缩短门到门交通时间。有完整通勤数据时也会比较市内交通。',
+  discount:'可在第 4 步查看同条件历史降幅和本机比价设置。'
+ };
+ const valueBox=find('tripValue'),selectOther=find('compareWith'),swap=find('switchPlan');
+ const span=n=>number(n)?spanText(n).trim():'待核实';
+ const cell=(tag,value)=>{
+  const el=document.createElement(tag);el.textContent=value;return el;
+ };
+ function compareRow(parent,label,a,b,header=false){
+  const row=parent.insertRow(),key=cell('th',label);
+  key.scope=header?'col':'row';row.append(key);
+  for(const item of [a,b])row.append(cell(header?'th':'td',item));
+ }
+ function showTripValue(){
+  valueBox.hidden=true;
+  if(!current||!active||current.r.plans.length<2)return;
+  const {plans,config,pricing}=current.r,i=plans.indexOf(active);
+  if(i<0)return;
+  // A personal sort may put the least expensive choice anywhere in the list.
+  const sorted=plans.filter(p=>p!==active).sort((x,y)=>x.v.cost-y.v.cost);
+  const metric=p=>current.values.get(p);
+  const longer=sorted.slice().sort((x,y)=>(metric(y).visits-metric(x).visits)||
+   metric(y).day-metric(x).day||x.v.cost-y.v.cost||x.v.fatigue-y.v.fatigue||x.v.transport-y.v.transport);
+  const alt=sorted.includes(current.pinned)?current.pinned:
+   sorted[0].v.cost<active.v.cost?sorted[0]:longer[0];
+  current.other=alt;
+  const j=plans.indexOf(alt),a=metric(active),b=metric(alt),d=contrast(a,b);
+  const v=active.v,w=alt.v,complete=number(a.visits)&&number(b.visits);
+  const label=k=>'方案 '+(k+1);
+  valueBox.hidden=false;
+  selectOther.replaceChildren(...plans.flatMap((p,k)=>k===i?[]:[new Option(label(k)+' · '+money(p.v.cost),k)]));
+  selectOther.value=String(j);
+  const price=d.cost?(d.cost>0?'多花 ':'少花 ')+money(Math.abs(d.cost)):'费用相同';
+  const timed=(key,amount)=>key+(amount?(amount>0?'多 ':'少 ')+span(Math.abs(amount)):'不变');
+  const change=complete&&d.visits?timed('净游玩',d.visits):timed(complete?'白天可用时间':'白天可用上限',d.day);
+  find('valueHeadline').textContent='换到'+label(j)+'，'+price+'，'+change;
+  const detail=[];
+  if(d.stay)detail.push(timed('在地时间',d.stay));
+  if(d.perHour&&!d.visits)detail.push('按白天时段折算，每小时差约 '+money(d.perHour));
+  if(d.early)detail.push('早于 8 点出门'+(d.early>0?'多 ':'少 ')+Math.abs(d.early)+' 次');
+  if(!detail.length)detail.push(timed('跨城交通',minutes(w.transport-v.transport)));
+  find('valueExplanation').textContent=detail.join('，')+'。';
+  const table=valueBox.querySelector('table'),head=table.tHead,body=table.tBodies[0];
+  head.replaceChildren();body.replaceChildren();
+  compareRow(head,'本次候选',label(i)+' · 当前',label(j),true);
+  const row=(title,left,right)=>compareRow(body,title,left,right);
+  row(pricing.mode==='demo'?'示例总计':'预计总计',money(v.cost),money(w.cost));
+  const margin=p=>money((Math.round(config.budget*100)-Math.round(p.cost*100))/100);
+  row('预算余量',margin(v),margin(w));
+  const compact=n=>span(n).replaceAll(' ','').replace('分钟','分');
+  row('在地时间',compact(a.stay),compact(b.stay));
+  row('白天可用',compact(a.day),compact(b.day));
+  if(complete)row('计划净游玩',compact(a.visits),compact(b.visits));
+  row('跨城交通',compact(minutes(v.transport)),compact(minutes(w.transport)));
+  if(complete)row('市内通勤',compact(minutes(v.commute)),compact(minutes(w.commute)));
+  if(a.early||b.early)row('8 点前出门',a.early+' 次',b.early+' 次');
+  const list=find('valueBreakdown');list.replaceChildren();
+  for(const [plan,k] of [[v,i],[w,j]]){
+   const column=document.createElement('div');
+   column.append(cell('strong',label(k)+' · 城际票 '+money(plan.air)+' · 住宿 '+money(plan.lodging)));
+   plan.stays.forEach((s,n)=>{
+    const at=val=>val.slice(5,16).replace('-','/');
+    const inbound=plan.legs[n],outbound=plan.legs[n+1];
+    column.append(cell('p',s.name+' · '+(inbound.number||inbound.service||'')+' '+at(inbound.arrival)+' 抵达，'+
+      (outbound.number||outbound.service||'')+' '+at(outbound.departure)+' 离开'),
+     cell('p',[s.hotel,s.roomType,s.nights+' 晚 '+money(s.hotelPrice)].filter(Boolean).join(' · ')));
+   });
+   list.append(column);
+  }
+  const notes=[];
+  if(!complete)notes.push((config.visits?.length?'部分城市未排景点':'未排景点')+'，白天可用时间为上限，暂未扣市内通勤和等候。');
+  if([v,w].some(x=>pendingTravelFees(x).count))notes.push('差额和余量未含待核价的交通或行李费。');
+  if([v,w].some(x=>x.stays.some(s=>s.hotelProvenance?.estimated||s.hotelProvenance?.accountDiscounts?.length)))
+   notes.push('请核对住宿税费与优惠资格。');
+  find('valueNotice').textContent=notes.join('')||'仅比较本次候选，以预订时的价格和条件为准。';
+  swap.textContent='切换到'+label(j);
+ }
+ selectOther.onchange=()=>{
+  if(!current||busy)return;
+  current.pinned=current.r.plans[Number(selectOther.value)];
+  showTripValue();render();
+ };
+ swap.onclick=()=>{
+  if(!current||busy)return;
+  const index=Number(selectOther.value);
+  current.pinned=active;
+  choose(index);
+  swap.focus({preventScroll:true});
+ };
  function refresh(){
+  for(const b of find('tripFocus').querySelectorAll('[data-focus]'))b.setAttribute('aria-pressed',String(b.dataset.focus===opts.profile));
+  find('focusNote').textContent=find('mode').value==='single'?'单目标模式只找低价方案。切换到多目标后可按偏好排序。':focusText[opts.profile];
   find('decisionProfile').value=opts.profile;
   find('decisionLearning').checked=opts.learning;
   find('decisionPrices').checked=opts.prices;
@@ -294,6 +429,7 @@
  async function prepare(r){
   if(!r?.plans?.length)return;
   const ctx={r,base:r.plans.slice(),observations:new Map(),ratios:new Map(),chosen:null,sample:null};
+  ctx.values=new Map(r.plans.map(p=>[p,tripValue(p.v)]));
   runs.set(r,ctx);
   if(opts.prices)await track(ctx);
   order(ctx);
@@ -310,8 +446,9 @@
   button.setAttribute('aria-pressed',String(chosen===active));
   const title='方案 '+(i+1);
   find('decisionTitle').textContent=title+(personal&&i===0?' · '+(profile==='adaptive'?'按你的偏好推荐':profiles[profile].name):'');
-  const other=plans[i===0?1:0];
-  find('decisionCompare').textContent=other?'与方案 '+(plans.indexOf(other)+1)+' 相比，'+difference(active.v,other.v):'';
+  const other=current.other;
+  find('decisionCompare').textContent=other?'与方案 '+(plans.indexOf(other)+1)+' 相比，'+difference(active.v,other.v):
+   r.config.mode==='single'?'单目标模式仅显示费用最低的候选。':'本次只找到一套可行方案。可以补查其他时段的直飞航班后再比较。';
   const reference=r.pricing.mode==='demo'||r.pricing.fixture;
   find('decisionEnable').hidden=!!reference||opts.prices;
   find('decisionPrice').textContent=reference?'示例价格不计入历史。':!opts.prices?'本机比价已关闭。开启后只在本机比较同条件下的城际票与住宿合计。':current.priceFailure?'历史价格暂不可用。':
@@ -365,10 +502,11 @@
   refresh();render();
  };
  root.addEventListener('travel-plan-selected',()=>{
-  current=runs.get(result);active=result?.plans[selected];render();
+  current=runs.get(result);active=result?.plans[selected];showTripValue();render();
  });
  root.addEventListener('travel-plan-cleared',()=>{
   ++sequence;current=active=null;summary.hidden=true;
+  valueBox.hidden=true;find('valueDetails').open=false;
  });
  root.addEventListener('travel-route-restored',()=>{
   const id=find('decisionProfile').value;
@@ -388,5 +526,6 @@
   refresh();render();
  });
  loadOptions();refresh();
- root.DecisionMemory={prepare};
+ find('mode').addEventListener('change',refresh);
+ root.DecisionMemory={prepare,hotelLink};
 })(globalThis);

@@ -134,6 +134,16 @@ function hotelGeo(q,t){
  const point=maps.hotelPoint(q);
  return point&&q.crs==='BD09'?{...point,locationSource:'携程酒店地图（百度坐标转换）'}:point||{};
 }
+// Keep only the product and stay parameters checked against the query.
+// The bridge also strips tracking data, but older/imported receipts may not.
+function hotelSource(q,t,party){
+ const u=new URL('https://hotels.ctrip.com/hotels/detail/');
+ const fields={cityId:t.cityId,hotelId:q.hotel,checkIn:t.checkIn,checkOut:t.checkOut,
+  adult:party.adults,children:party.children,crn:party.rooms};
+ if(t.international)fields.curr='CNY';
+ for(const [key,value] of Object.entries(fields))u.searchParams.set(key,value);
+ return u.href;
+}
 function normalize(q,t,party){
  if(q.status!=='complete_quote'||q.type!==t.type)throw Error('记录尚未完成解析核验');
  if(q.provider!=='携程'||q.currency!=='CNY')throw Error('来源或币种不匹配');
@@ -151,7 +161,10 @@ function normalize(q,t,party){
  }
  const capturedAt=text(q.capturedAt,'采集时间');if(!Number.isFinite(Date.parse(capturedAt)))throw Error('采集时间无效');
  const provenance={provider:q.provider,sourceUrl:sourceUrl.href,capturedAt,basis,party:{...party},verification:'structural_fields_only',inventoryVerified:false};
- if(q.evidence)provenance.evidence=q.evidence;
+ if(product){
+  provenance.sourceUrl=hotelSource(q,t,party);
+  provenance.evidence={...q.evidence,detailUrl:provenance.sourceUrl};
+ }else if(q.evidence)provenance.evidence=q.evidence;
  if(t.type==='flight'){
   if(q.from!==t.from||q.to!==t.to)throw Error('航班城市不匹配');
   const departure=time(q.departure),arrival=time(q.arrival);
@@ -198,7 +211,7 @@ function hotelReviewCandidates(item,t,party,batch){
    if(!world.privateRoom(roomType))continue;
    const capturedAt=new Date(text(q.capturedAt,'采集时间',64)).toISOString();
    const accountDiscounts=discountLabels.filter(label=>Array.isArray(q.evidence.accountDiscounts)&&q.evidence.accountDiscounts.includes(label));
-   const row={...hotelGeo(q,t),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts,sourceUrl:q.sourceUrl};
+   const row={...hotelGeo(q,t),city:t.city,checkIn:t.checkIn,checkOut:t.checkOut,hotel:String(q.hotel),name,roomType,totalPrice:q.totalPrice,capturedAt,accountDiscounts,sourceUrl:hotelSource(q,t,party)};
    // Older saved rows lack this evidence and remain available for manual review only.
    const taxPending=q.reviewReason==='已对账在线支付总额，但页面没有明确含税依据。';
    const discountPending=accountDiscounts.length>0 && q.reviewReason==='结算价含'+accountDiscounts.join('、')+'，请核对本人优惠资格和含税总额。';
@@ -276,6 +289,9 @@ function ingest(request,results,previous){
   for(const q of quotes){try{
    const bucket=t.type==='flight'&&t.international?'internationalFlight':t.type;
    const normalized=normalize(q,t,party);if(t.type==='flight'&&bases[bucket]&&bases[bucket]!==normalized.provenance.basis)throw Error('同类报价口径不一致');
+   // A supplementary search can return the same flight again with a new
+   // capture timestamp. It must not inflate the candidate pool.
+   if(request.supplement&&t.type==='flight'&&flights.some(f=>matchesTask(f,t)&&f.number===normalized.number))continue;
    const identity=JSON.stringify([key(t),normalized]);if(seen.has(identity))continue;seen.add(identity);bases[bucket]=normalized.provenance.basis;
    do{normalized.id='collected-'+t.type+'-'+nextId++;}while(ids.has(normalized.id));
    ids.add(normalized.id);(t.type==='flight'?flights:hotelStays).push(normalized);
@@ -393,7 +409,7 @@ function dateCoverage({tasks,dateOptions},snapshot,allowReference=true){
  const pricing=options.length?{...snapshot,flights,hotels:[],hotelStays,hotelCheckoutCandidates:[],
   automaticTasks:tasks.filter((_,i)=>selected.has(i)),automaticMissing:[],automaticReady:!checkoutReference,
   estimated:checkoutReference||farePending,checkoutReference,internationalFare,source}:null;
- return {days:[...days.values()],options,pricing,missing:byTask.filter(r=>!r.rows.length).length};
+ return {days:[...days.values()],options,pricing,byTask,missing:byTask.filter(r=>!r.rows.length).length};
 }
 const api={verifiedFare,localTaxNote,archivedQuote,ctripCandidate,ingest,dateCoverage,referenceStays,missingTasks,missingFromSnapshot,reviewMessage,checkoutReference,missingReferenceTasks};if(typeof module==='object'&&module.exports)module.exports=api;else root.TravelQuoteIngest=api;
 })(globalThis);

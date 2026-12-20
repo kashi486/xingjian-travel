@@ -7,6 +7,9 @@ const extPanel=document.createElement('section');extPanel.className='card extens
  <div id="flexPrices"></div>
 </div>
 <div id="extPlan" aria-live="polite"></div>
+<label class="check"><input id="extAutoFill" type="checkbox" checked>缺价时自动补查一轮</label>
+<label class="check"><input id="extMoreFlights" type="checkbox">另查其他时段的直飞航班</label>
+<p class="tip">两项合计最多加查 3 项，优先补缺。不会调整日期或放宽作息。</p>
 <div class="actions query-actions">
  <button id="extQuery" class="primary"><svg class="ico" aria-hidden="true"><use href="#ico-ticket"/></svg><span>查询携程报价</span></button>
  <button id="extResume" class="primary" disabled>登录或验证后继续</button>
@@ -32,6 +35,7 @@ const extPanel=document.createElement('section');extPanel.className='card extens
 <p>扩展按行程顺序查价，自动导入完整报价。国内首程查首站到达日，境外首程查最早出发日。后续航段和返程查上一站离开日，酒店按入住和退房日期查询。</p>
 <p>弹性日期按各站允许的推迟天数和假期余量计算。调整住宿晚数时保留跨日航班的当地日期差，后续入住日仍须在各站范围内。每批最多查询 24 项，有完整报价的日期可先参与计算。</p>
 <p>扩展初筛航班，生成时再按实际接驳核对时间。自动查价只覆盖部分直飞航班和住宿，页面结果以核验成功的候选为准。</p>
+<p>首轮正常结束后，缺少可用报价的项目可再查一次。已有酒店结算参考价或已核车票的区段不自动补查。另查航班时，优先找更早抵达目的地或更晚返程的直飞航班。遇到登录、验证或页面异常时，恢复原查询后不再自动加查。</p>
 <p>国内核对成人票、已选服务、机建和燃油税，境外核对展开后的单人直飞经济舱含税价。扩展读取酒店位置、逐晚房费、优惠和整段总额。境外只选独立客房，排除床位、胶囊房和限定人群房型。</p>
 <p>自动查询优先采用明确含税、无需额外资格的房价。国内酒店核对整段公示应付。东京、大阪另收住宿税时会单列实额或范围，预算预留与酒店报价分开显示。</p>
 <p>请在预订前核对库存、成交价、行李、优惠资格及到店另付的税费。<a href="data-sources.txt" target="_blank" rel="noopener">城市目录与来源</a></p></details>`;
@@ -206,20 +210,37 @@ function assertAutoQuotes(){
  if(autoQuoteGate.state!=='ready')throw Error('本次查询尚无完整报价，已停止使用演示价格。请重新查询；需要测试界面时请明确选择“恢复演示数据”。'+(autoQuoteGate.missing?.length?'\n缺少：'+autoQuoteGate.missing.join('；'):''));
  if(autoQuoteGate.signature!==extSignature())throw Error('城市或日期已变化，请重新查询后生成行程，不能继续使用上一批报价。');
 }
+const surfaceFare=q=>['rail','highspeed','bus'].includes(q.mode);
+function coverageLabel(t,{rows,reference}){
+ if(!rows.length)return '缺价';
+ if(t.type==='hotel')return reference?rows.length+' 条结算参考价，税费或优惠待核':rows.length+' 条整段住宿报价';
+ const trains=rows.filter(surfaceFare).length,flights=rows.length-trains;
+ return [flights?flights+' 条航班报价':'',trains?trains+' 条已核车票':''].filter(Boolean).join('、');
+}
 function extCodes(){
  syncQueryButtons();
  showFlex(null);
  try{
  const plan=extPlan(),{tasks}=plan;
- const coverage=plan.dateOptions&&snapshot.automatic&&snapshot.automaticSignature===extSignature()?itineraryCoverage(plan,snapshot):null;
+ const coverage=snapshot.automatic&&snapshot.automaticSignature===extSignature()?itineraryCoverage(plan,snapshot):null;
  showFlex(plan,coverage);
- const html=tasks.map(t=>`<div class="query-task">${t.type==='flight'?`机票 · ${esc(t.fromName)} → ${esc(t.toName)}<div>起飞 ${esc(t.date)}${t.arrivalDate?" · 当地抵达 "+esc(t.arrivalDate):t.returnBy?" · 最晚回家 "+esc(t.returnBy):""}</div>`:`酒店 · ${esc(t.cityName)}<div>入住 ${esc(t.checkIn)} · 退房 ${esc(t.checkOut)}</div>`}<a href="${esc(t.url)}" target="_blank" rel="noopener">查看携程</a></div>`).join('');
+ const html=tasks.map((t,i)=>{
+  const flight=t.type==='flight';
+  const title=flight?'机票 · '+t.fromName+' → '+t.toName:'酒店 · '+t.cityName;
+  const dates=flight?'起飞 '+t.date+(t.arrivalDate?' · 当地抵达 '+t.arrivalDate:t.returnBy?' · 最晚回家 '+t.returnBy:''):'入住 '+t.checkIn+' · 退房 '+t.checkOut;
+  const label=coverage?' · '+coverageLabel(t,coverage.byTask[i]):'';
+  return `<div class="query-task">${esc(title+label)}<div>${esc(dates)}</div><a href="${esc(t.url)}" target="_blank" rel="noopener">查看携程</a></div>`;
+ }).join('');
  const open=$('extPlan').querySelector('details')?.open;
  const fares=tasks.filter(t=>t.type==='flight').length;
  const route=[$('homeName').value,...stations.map(s=>s.name),$('homeName').value].map(esc).join(' → ');
  const dates=esc($('start').value)+' 至 '+esc($('end').value);
+ const refs=coverage?.byTask.filter(d=>d.reference).length;
+ const summary=coverage?'有报价 '+(tasks.length-coverage.missing)+' / '+tasks.length+' 项'+
+  (refs?' · 其中 '+refs+' 项仅参考价':'')+(coverage.missing?' · 缺价 '+coverage.missing+' 项':''):
+  fares+' 项机票 · '+(tasks.length-fares)+' 项住宿';
  $('extPlan').innerHTML='<details class="quote-fold"'+(open?' open':'')+'><summary><span><b>'+route+'</b><span>'+dates+
-   '</span><span>'+fares+' 项机票 · '+(tasks.length-fares)+' 项住宿</span></span></summary>'+html+'</details>';
+   '</span><span>'+summary+'</span></span></summary>'+html+'</details>';
  $('extQuery').disabled=extBusy;
  }catch(e){$('extPlan').innerHTML=`<p class="query-error">${esc(e.message)}</p>`;$('extQuery').disabled=true;}}
 const hostedTravelSite='https://kashi486.github.io/xingjian-travel/';
@@ -364,7 +385,7 @@ async function runQuoteBatches(context,resume=false){
   if(context!==autoQuoteGate||context.state==='cancelled')return;
   if(context.signature!==extSignature())return extResult({status:'stale'},context);
   const batch=requested.slice(context.cursor,context.cursor+batchLimit);
-  const label=total>1?'第 '+(1+context.cursor/batchLimit)+' / '+total+' 批 · ':'';
+  const label=context.supplement?'补查 · ':total>1?'第 '+(1+context.cursor/batchLimit)+' / '+total+' 批 · ':'';
   context.batchLabel=label;
   $('extStatus').textContent=label+'正在查询 '+batch.length+' 项报价。';
   // A fresh batch is pending, but the supplier has not reported its first step.
@@ -394,7 +415,10 @@ async function runQuoteBatches(context,resume=false){
    const allowed=new Set(batch.map(t=>t.url));
    for(const item of response.results)if(allowed.has(item?.task?.url))collected.set(item.task.url,item);
   }
-  if(paused)return extResult({...response,results:[...collected.values()]},context);
+  if(paused){
+   context.wasPaused=true;
+   return extResult({...response,results:[...collected.values()]},context);
+  }
   if(response.status==='completed'&&!Array.isArray(response.results))
    response={status:'error',message:'未收到可读取的报价记录，请重新查询。'};
   if(response.status!=='completed'){
@@ -408,7 +432,64 @@ async function runQuoteBatches(context,resume=false){
  lastProgressAt=0;updateProgressAge();
  $('extProgress').hidden=true;
  delete context.collected;delete context.requested;delete context.batchLabel;
- return extResult({status:'completed',results},context);
+ return extResult({status:'completed',results,requested},context);
+}
+// The extension checks only a few products per search. Exclude times it has
+// already priced to give earlier arrivals or later departures a chance.
+const clockMinute=s=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)?Number(s.slice(0,2))*60+Number(s.slice(3)):NaN;
+function anotherFlightWindow(t,flights,returning){
+ const {earliest,latest}=t.flightWindow;
+ const before=Math.min(...flights.map(f=>clockMinute(f.arrival.slice(11))))-1;
+ const after=Math.max(...flights.map(f=>clockMinute(f.departure.slice(11))))+1;
+ const early=before>=0&&before<latest&&(t.international||before>earliest)&&{earliest,latest:before};
+ const late=after<1440&&after>earliest&&(t.international||after<latest)&&{earliest:after,latest};
+ return returning?late||early:early||late;
+}
+// Domestic list rows sometimes carry only starting prices. If several times
+// were visible, search the earlier-arriving or later-departing half next.
+// No amount or product from this list ever becomes a fare.
+function missingSearch(t,item){
+ if(t.type!=='flight'||t.international||!Array.isArray(item.observations))return t;
+ const {earliest,latest}=t.flightWindow,returning=t.to===$('home').value;
+ const slots=new Set();
+ for(const q of item.observations){
+  if(q?.type!=='flight'||q.departureDate!==t.date||q.nextDay)continue;
+  const dep=clockMinute(q.departureTime),arr=clockMinute(q.arrivalTime);
+  if(dep>=earliest&&arr<=latest&&dep<arr)slots.add(returning?dep:arr);
+ }
+ if(slots.size<4)return t;
+ const ordered=[...slots].sort((a,b)=>returning?b-a:a-b);
+ const cutoff=ordered[Math.ceil(ordered.length/2)-1];
+ return {...t,flightWindow:returning?{earliest:cutoff,latest}:{earliest,latest:cutoff}};
+}
+function supplementTasks(context,response){
+ if(context.retryTasks||context.interrupted||context.wasPaused||!response.requested||
+    context.signature!==extSignature()||response.results.length!==response.requested.length)return [];
+ const fill=context.autoFill&&$('extAutoFill').checked;
+ const expand=context.moreFlights&&$('extMoreFlights').checked;
+ if(!fill&&!expand)return [];
+ // A completed bridge request may still carry a page mismatch or challenge.
+ // In particular the international adapter uses one message for unfinished
+ // headers, mismatched itineraries and blocked pages. Never retry those here.
+ const blocked=/验证|登录|风控|访问异常|被拒绝|频繁|whaleguard|售罄|跳转|变化|不匹配|不符|未核对当地日期|未核对 1 成人/i;
+ if(response.results.some(item=>!['adapter_pending','observations_only','complete_quote'].includes(item.status)||blocked.test(item.message)))return [];
+ const results=new Map(response.results.map(item=>[item.task.url,item]));
+ const {byTask}=itineraryCoverage(extPlan(),snapshot);
+ const missing=[],more=[];
+ for(const [i,t] of response.requested.entries()){
+  const {rows}=byTask[i],item=results.get(t.url);
+  if(!rows.length){
+   if(fill&&item&&item.status!=='complete_quote')missing.push(missingSearch(t,item));
+   continue;
+  }
+  if(!expand||t.type!=='flight')continue;
+  const flights=rows.filter(q=>!surfaceFare(q));
+  if(!flights.length)continue;
+  const flightWindow=anotherFlightWindow(t,flights,t.to===$('home').value);
+  if(flightWindow)more.push({task:{...t,flightWindow},count:flights.length});
+ }
+ more.sort((a,b)=>a.count-b.count);
+ return missing.concat(more.map(o=>o.task)).slice(0,3);
 }
 async function extResult(r,context=autoQuoteGate){
  if(!context||context!==autoQuoteGate)return;
@@ -417,8 +498,13 @@ async function extResult(r,context=autoQuoteGate){
  const paused=['login_required','verification_required','page_changed'].includes(r.status);$('extResume').disabled=!paused;
  if(r.results){
   const expectedUrls=new Set((context.retryTasks||context.tasks).map(t=>t.url));
-  const byUrl=new Map(extObservations.map(item=>[item.task.url,item]));
-  for(const item of r.results)if(expectedUrls.has(item?.task?.url))byUrl.set(item.task.url,item);
+  const baseline=context.supplement?context.previousObservations:extObservations;
+  const byUrl=new Map(baseline.map(item=>[item.task.url,item]));
+  for(const item of r.results)if(expectedUrls.has(item?.task?.url)){
+   const first=context.supplement&&byUrl.get(item.task.url);
+   byUrl.set(item.task.url,first?{...item,observations:[...(first.observations||[]),...(item.observations||[])],
+    quotes:[...(first.quotes||[]),...(item.quotes||[])]}:item);
+  }
   extObservations=[...byUrl.values()];showReadback(extObservations);$('extExport').disabled=!extObservations.length;
  }
  if(paused){
@@ -452,7 +538,26 @@ async function extResult(r,context=autoQuoteGate){
  let saveWarning='';try{writeLocal();}catch{saveWarning=' 本机保存失败，当前内存中数据仍可使用，请下载备份。';}
  window.dispatchEvent(new Event('travel-quote-updated'));
  const bills=(snapshot.hotelCheckoutCandidates||[]).filter(TravelQuoteIngest.ctripCandidate).length;
- const counts=(context.interrupted||'')+(report.counts.flights||report.counts.hotels||bills?
+ const extra=supplementTasks(context,r);
+ if(extra.length){
+  // Persist the first round before starting this single bounded follow-up.
+  // Cancellation, a pause or a failed read can then restore the same ledger.
+  Object.assign(context,{state:'pending',previousObservations:extObservations,retryTasks:extra,
+   requested:extra,cursor:0,collected:new Map(),supplement:{count:extra.length,...report.counts,bills}});
+  $('run').disabled=true;
+  $('status').textContent='首轮报价已保留，正在补查 '+extra.length+' 项。'+saveWarning;
+  $('modeBadge').textContent='正在补查';
+  extCodes();
+  return runQuoteBatches(context);
+ }
+ let extraNote='';
+ if(context.supplement&&!context.interrupted){
+  const prev=context.supplement;
+  const gains=[[report.counts.flights-prev.flights,'条航班'],[report.counts.hotels-prev.hotels,'条整段住宿报价'],
+   [bills-prev.bills,'笔待核住宿账单']].filter(([n])=>n>0).map(([n,label])=>n+' '+label);
+  extraNote='已补查 '+prev.count+' 项，'+(gains.length?'新增 '+gains.join('、'):'未新增报价')+'。';
+ }
+ const counts=(context.interrupted||'')+extraNote+(report.counts.flights||report.counts.hotels||bills?
   `已取得 ${report.counts.flights} 条航班、${report.counts.hotels} 条已核税整段住宿报价。`+
   (bills?`另有 ${bills} 条整段住宿账单已对账，税费或优惠资格待核实。`:''):'未取得完整含税报价。');
  if($('priceSource').value==='auto'&&($('includeFlex').checked||context.tasks.some(trainCovers))){
@@ -472,7 +577,7 @@ async function extResult(r,context=autoQuoteGate){
   const missing=auto?TravelQuoteIngest.missingFromSnapshot(pending,snapshot):report.missing;
   const relevant=issue=>missing.some(label=>String(issue).startsWith(label+'：'));
   const issues=[...report.issues.filter(relevant),...report.issues.filter(x=>!relevant(x))];
-  const retryHint=!snapshot.manual?'保持行程不变，再点“查询携程报价”只重查缺项。':'请核对后重新查询。';
+  const retryHint='保持行程不变，再点“查询携程报价”只重查缺项。';
   const message=counts+(missing.length?(auto?' 自动排程尚缺 ':' 还缺 ')+missing.length+' 项报价：'+missing.join('；')+'。'+retryHint+'不使用示例价。':'')+
    (issues.length?'\n采集提示：\n· '+issues.map(x=>String(x).replace(/。$/,'')).join('\n· '):'');
   $('extStatus').textContent=message+saveWarning;
@@ -537,8 +642,9 @@ $('extQuery').onclick=async()=>{
  if(autoQuoteGate?.state==='paused'){$('extStatus').textContent='已有暂停的查询，请先点击“继续”或“取消查询”。';return;}
  let context;try{
   const {tasks}=extPlan(),signature=extSignature();
-  const retry=snapshot.automatic && !snapshot.manual && !snapshot.automaticReady && snapshot.automaticSignature===signature;
-  context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature,state:'pending'};
+  const retry=snapshot.automatic && !snapshot.automaticReady && snapshot.automaticSignature===signature;
+  context={tasks,cities:currentCities(),party:{adults:1,children:0,rooms:1},signature,state:'pending',
+   autoFill:$('extAutoFill').checked,moreFlights:$('extMoreFlights').checked};
   if(snapshot.automaticSignature===signature)context.previousObservations=extObservations;
   const missing=retry?($('priceSource').value==='auto'?TravelQuoteIngest.missingReferenceTasks(tasks,snapshot).filter(t=>!trainCovers(t)):TravelQuoteIngest.missingTasks(tasks,snapshot)):[];
   // Once a whole reference batch is usable, an explicit query should refresh it.
@@ -559,13 +665,14 @@ $('extQuery').onclick=async()=>{
    const now=TravelWorld.localStamp(t.fromName,instant),today=now.toISOString().slice(0,10);
    const minuteNow=now.getUTCHours()*60+now.getUTCMinutes()+1;
    const first=t.from===constraints.home;
-   const earliestLeave=Math.max(constraints.leave*60,t.date===today?minuteNow:0,
+   const earliestLeave=Math.max((first?constraints.homeLeave:constraints.leave)*60,t.date===today?minuteNow:0,
      first?0:(23+constraints.rest-24)*60);
    // Actual airport and hotel are only known after quote collection.
    const auto=$('airportMode').value==='auto'&&!['manual','offline'].includes($('routingMode').value);
    const reserve=id=>auto&&(id!==constraints.home||$('homePoint').value.trim())?0:constraints.ground;
    const earliest=Math.min(1440,Math.ceil(earliestLeave+60*(reserve(t.from)+constraints.buffer)));
-   const latest=Math.max(0,Math.floor(60*(constraints.arrive-reserve(t.to))-TravelJourney.exit(constraints,t,t.fromName,t.toName)));
+   const arrivalHour=t.to===constraints.home?constraints.homeArrive:constraints.arrive;
+   const latest=Math.max(0,Math.floor(60*(arrivalHour-reserve(t.to))-TravelJourney.exit(constraints,t,t.fromName,t.toName)));
    return {...t,flightWindow:{earliest,latest}};
   });
   Object.assign(context,{requested,cursor:0,collected:new Map()});
@@ -612,7 +719,7 @@ function quoteFormChanged(){
 }
 window.addEventListener('travel-config-change',quoteFormChanged);
 for(const target of [document.querySelector('aside'),$('demo'),$('import'),$('qRestore'),$('includeFlex'),$('flexNights')])target.addEventListener('change',quoteFormChanged);
-for(const target of [$('addCity'),$('cityRules'),$('demo'),$('qRestore')])target.addEventListener('click',quoteFormChanged);extCodes();
+for(const target of [$('addCity'),$('cityRules'),$('demo'),$('qRestore'),$('qSave'),$('qList')])target.addEventListener('click',quoteFormChanged);extCodes();
 
 function linkToHostedTravel(node){
  const link=document.createElement('a');
