@@ -237,8 +237,9 @@ function stayCard(s,leg,pricing,estimate,missing,index){
   pricing.automatic?'含税总价':'';
  const bill=hotelPaymentText(s)||'整段住宿'+(p?.estimated?estimate:'')+' ¥'+esc(s.hotelPrice)+(rate?'（'+esc(rate)+'）':'');
  const city=s.cityFares;
- const fares=city?' · 另计市内交通 ¥'+city.paid+(city.estimated?'（含 '+city.estimated+' 段估算）':'')+
-  (city.unknown?'，另有 '+city.unknown+' 段待核价':''):'';
+ const fares=city?' · 市内交通'+(city.paid||!city.unknown?' 已计 ¥'+city.paid:'')+
+  (city.estimated?'（含 '+city.estimated+' 段估算）':'')+
+  (city.unknown?(city.paid?'，另有 ':' ')+city.unknown+' 段待核价，未计入':''):'';
  return `<article class="stay" id="stay-${index+1}" tabindex="-1">
   <header class="travel-head">
    <h4><svg class="ico" aria-hidden="true"><use href="#ico-bed"/></svg>${esc(s.name)} · ${s.nights} 晚</h4>
@@ -248,7 +249,7 @@ function stayCard(s,leg,pricing,estimate,missing,index){
   <div class="stay-payment">${bill}</div>
   <div class="stay-summary">
    <p>${stayTimes(s)}</p>
-   <p>预计当地支出 ¥${s.expectedLocalSpend}${fares}</p>
+   <p>预计当地支出 ¥${s.expectedLocalSpend}（按设置）${fares}</p>
    <p>本站合计 ¥${s.stationCost}（含到站${TravelJourney.ground(leg)?'车票':'机票'} ¥${s.inboundAirfare}） / 预算上限 ¥${s.budget} · 占用 ${percent(s.budgetUtilization)}</p>
   </div>
   ${scheduleHTML(s)}
@@ -362,6 +363,15 @@ function tradeoffLabels(plans){
  }
  return labels;
 }
+// A missing fare contributes nothing to the calculation but is not a free ride.
+function pendingTravelFees(v){
+ const fees=v.legs.flatMap(leg=>leg.charges?.pending||[]);
+ const bags=fees.filter(label=>label==='额外行李').length;
+ const transfers=fees.length-bags;
+ const rides=v.stays.reduce((n,s)=>n+(s.cityFares?.unknown||0),0);
+ const items=[transfers&&transfers+' 段接驳',rides&&rides+' 段市内交通',bags&&bags+' 项额外行李费'].filter(Boolean);
+ return {count:fees.length+rides,notice:items.length?items.join('、')+'待核价，未计入预算。':''};
+}
 function transferText(leg){
  const station=TravelJourney.ground(leg);
  const timing=station?'提前到站 '+leg.leadMinutes+' 分钟':'提前到机场 '+leg.leadMinutes+' 分钟 · 落地后预留 '+leg.exitMinutes+' 分钟';
@@ -436,7 +446,9 @@ function choose(i){cancelAnimationFrame(animation);selected=i;const pricing=resu
  const names=Object.fromEntries(pricing.cities.map(c=>[c.id,c.name]));
  let html=v.legs.map((leg,k)=>legCard(leg,names,pricing,missing,k)+
   (v.stays[k]?stayCard(v.stays[k],leg,pricing,estimate,missing,k):'')).join('');
- html+=`<p class="sub">${v.lodgingTaxBudget?'预算':estimate}费用拆分：${v.legs.some(TravelJourney.ground)?'城际票':'航班'} ¥${v.air} ＋ 酒店 ¥${v.lodging}${v.lodgingTaxBudget?' ＋ 住宿税预留 ¥'+v.lodgingTaxBudget.toFixed(2):''} ＋ 预计当地支出 ¥${v.expectedLocalSpend} ＋ 另计交通与行李 ¥${v.extraCost} ＝ ¥${v.cost}。${v.legs.some(TravelJourney.ground)?'已含返程城际票。':'末站返程机票 ¥'+v.legs.at(-1).price+' 已计入全程机票。'}${pricing.comparison?'各项来源和条件见上方明细，税费、行李与优惠以预订时为准。':pricing.internationalFare?(estimate?'含参考价，未计入的税费见各站明细。请另核行李与优惠资格。':'机票取展开后的含税套餐价。请另核行李与库存。'):pricing.checkoutReference?'待核对的住宿费用已随各站金额标出，库存以预订时为准。':estimate?'机票税费、逐晚房价及库存待核对。':''}</p>`;
+ const pendingFees=pendingTravelFees(v);
+ const extra=(v.extraCost||!pendingFees.count)?' ＋ 另付交通与行李'+(pendingFees.count?'（已计部分）':'')+' ¥'+v.extraCost:'';
+ html+=`<p class="sub">${v.lodgingTaxBudget?'预算':estimate}费用拆分：${v.legs.some(TravelJourney.ground)?'城际票':'航班'} ¥${v.air} ＋ 酒店 ¥${v.lodging}${v.lodgingTaxBudget?' ＋ 住宿税预留 ¥'+v.lodgingTaxBudget.toFixed(2):''} ＋ 预计当地支出 ¥${v.expectedLocalSpend}（按设置）${extra} ＝ ¥${v.cost}。${pendingFees.notice}${v.legs.some(TravelJourney.ground)?'已含返程城际票。':'末站返程机票 ¥'+v.legs.at(-1).price+' 已计入全程机票。'}${pricing.comparison?'各项来源和条件见上方明细，税费、行李与优惠以预订时为准。':pricing.internationalFare?(estimate?'含参考价，未计入的税费见各站明细。请另核行李与优惠资格。':'机票取展开后的含税套餐价。请另核行李与库存。'):pricing.checkoutReference?'待核对的住宿费用已随各站金额标出，库存以预订时为准。':estimate?'机票税费、逐晚房价及库存待核对。':''}</p>`;
  $('timeline').innerHTML=html;
  if(pricing.comparison){
   const show=(target,p)=>{

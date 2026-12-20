@@ -65,7 +65,7 @@ function ledger(v){
 function showChoices(r,labels,selectedIndex){
  const notes=[r.config.mode==='single'?'本次最低价方案。':'标签仅比较本次候选。综合折中按各项归一化后距理想点最近选取。'];
  const source=$('resultSource');
- source.textContent=r.pricing.mode==='demo'?'示例价格':r.pricing.estimated?'估算价格':'';
+ source.textContent=r.pricing.mode==='demo'?'示例价格':r.pricing.checkoutReference?'含住宿结算参考价':r.pricing.estimated?'估算价格':'';
  source.hidden=!source.textContent;
  const v=r.plans[selectedIndex].v,route=r.config.routing;
  Picker.showDates(v.stays);
@@ -98,7 +98,7 @@ function showChoices(r,labels,selectedIndex){
   if(r.config.excludedHotels)notes.push('已排除未定位的酒店。可在第 4 步补充位置后重新比较。');
  }
  if(r.pricing.mode==='demo')notes.push('机酒价格为示例，未指定酒店时使用模拟坐标。');
- const missing=v.legs.reduce((n,l)=>n+l.charges.pending.length,0)+v.stays.reduce((n,st)=>n+(st.cityFares?.unknown||0),0);
+ const {count:missing,notice}=pendingTravelFees(v);
  const uncertain=v.legs.some(l=>!l.outTransfer||[l.outTransfer,l.inTransfer].some(t=>['manual','rail-estimate','OSRM'].includes(t.source)));
  if(missing)notes.push('有 '+missing+' 项费用待核价，尚未计入总费用和预算判断。');
  if(uncertain)notes.push('部分机场接驳为估计或备用时长，请核实首末班及实际路况。');
@@ -107,7 +107,7 @@ function showChoices(r,labels,selectedIndex){
  $('qualityNote').textContent=notes.join(' ');
  const warnings=$('journeyWarning');
  warnings.hidden=!(missing||uncertain||v.pendingRides);
- warnings.textContent=[missing?'待核价 '+missing+' 项，未计入预算。':'',uncertain?'部分接驳为估时，请核对首末班。':'',v.pendingRides?v.pendingRides+' 段市内班次待核实。':''].join(' ');
+ warnings.textContent=[notice,uncertain?'部分接驳为估时，请核对首末班。':'',v.pendingRides?v.pendingRides+' 段市内班次待核实。':''].filter(Boolean).join(' ');
  if(pending||r.config.excludedHotels||route?.fallback)$('calculationNotes').open=true;
  const bar=$('shortcuts');bar.replaceChildren();
  for(const [i,items] of labels)for(const item of items){

@@ -148,7 +148,7 @@
   }));
   jumps.hidden=false;
   $('ticketUsage').hidden=!(Number.isFinite(limit)&&limit>0);
-  $('ticketPlan').textContent='方案 '+(selected+1)+' · '+$('costHeading').textContent.replace('（含预留）','');
+  $('ticketPlan').textContent='方案 '+(selected+1)+' · '+(v.lodgingTaxBudget?'含住宿税预留':$('costHeading').textContent);
   $('costHeading').parentElement.setAttribute('aria-label','方案 '+(selected+1));
   $('comparePlans').textContent=result.plans.length>1?'比较方案':'方案详情';
   $('ticketTotal').textContent=money(v.cost);
@@ -157,8 +157,8 @@
    meter.max=limit;meter.value=v.cost;
    meter.setAttribute('aria-valuetext',money(v.cost)+'，占预算 '+Math.round(v.cost/limit*100)+'%');
   }
-  const pending=v.legs.some(leg=>leg.charges?.pending?.length)||v.stays.some(stay=>stay.cityFares?.unknown);
-  const items=[['城际交通',v.air],['住宿',v.lodging],['当地花费',v.expectedLocalSpend],['另付交通与行李',v.extraCost,pending]];
+  const pending=pendingTravelFees(v).count>0;
+  const items=[['城际交通',v.air],['住宿',v.lodging],['当地花费（按设置）',v.expectedLocalSpend],['另付交通与行李',v.extraCost,pending]];
   if(v.lodgingTaxBudget)items.push(['住宿税预留',v.lodgingTaxBudget]);
   const bar=$('costBar'),list=$('costItems');
   const highlights=$('costHighlights');
@@ -175,7 +175,7 @@
    if(amount>0){
     const highlight=document.createElement('div');
     const name=document.createElement('span'),value=document.createElement('strong');
-    name.textContent=label;value.textContent=price;
+    name.textContent=partial?label+'（已计）':label;value.textContent=price;
     highlight.dataset.item=String(list.childElementCount);
     highlight.append(name,value);highlights.append(highlight);
    }

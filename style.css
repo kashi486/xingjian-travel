@@ -706,7 +706,7 @@ body:has(#routeHistory[open]){overflow:hidden}
 #flexSettings{margin-top:8px}
 #includeFlex,#flexNights{flex:none;margin:0;width:20px;height:20px;accent-color:var(--brand)}
 #flexSummary{color:var(--brand-dark)}
-#journeyWarning:not([hidden]){display:flex;align-items:flex-start;gap:12px;background:#fff6e6;color:#814e12;border-radius:12px;padding:12px 16px;margin:12px 0}
+#journeyWarning:not([hidden]){display:flex;align-items:flex-start;gap:12px;background:#fff6e6;color:#754410;padding:11px clamp(16px,2vw,22px);margin:0}
 #journeyWarning::before{content:"!";flex:none;display:grid;place-content:center;font-weight:700;border:1.6px solid;border-radius:50%;width:18px;height:18px;margin-top:3px}
 
 /* 费用与候选方案 */
